@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, ChevronDown, Bell, Search, UserCheck } from 'lucide-react';
+import { ChevronDown, Bell, Search, UserCheck, Camera } from 'lucide-react';
 import { Profile, OrgRole } from '@/types';
 
 interface HeaderProps {
@@ -10,6 +10,7 @@ interface HeaderProps {
   unreadNotificationsCount?: number;
   onOpenNotifications?: () => void;
   onOpenTeamDirectory: () => void;
+  onOpenEditProfile?: () => void;
   onSearchClick: () => void;
 }
 
@@ -21,24 +22,32 @@ export function Header({
   unreadNotificationsCount,
   onOpenNotifications,
   onOpenTeamDirectory,
+  onOpenEditProfile,
   onSearchClick,
 }: HeaderProps) {
   return (
     <header className="h-14 border-b border-[#1E293B] bg-[#0A0F1D] px-4 md:px-6 flex items-center justify-between shrink-0 select-none z-20">
-      {/* Brand & Org */}
+      {/* Brand & 5M Collective Logo */}
       <div className="flex items-center gap-3">
-        <div className="w-8 h-8 rounded bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center font-bold text-white text-xs tracking-wider shadow-md shadow-blue-500/20">
-          BX
+        <div className="w-9 h-9 rounded-lg bg-white p-0.5 flex items-center justify-center shadow-md shadow-amber-500/10 border border-amber-500/20 shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/5m-collective-logo.png"
+            alt="5M Collective"
+            className="w-full h-full object-contain"
+          />
         </div>
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-100 text-sm tracking-tight">BBOX 2.0</span>
-            <span className="text-[10px] text-blue-400 font-mono px-1.5 py-0.2 rounded bg-blue-950/80 border border-blue-800/40">
-              OFFICIAL
+            <span className="font-bold text-slate-100 text-sm tracking-tight font-sans">
+              5MC BBOX
+            </span>
+            <span className="text-[10px] text-amber-400 font-mono px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 font-semibold tracking-wider">
+              5M COLLECTIVE
             </span>
           </div>
           <p className="text-[10px] text-slate-400 leading-none truncate max-w-[150px] md:max-w-none">
-            Apex Horizon Technologies Pvt Ltd
+            Official Communication, Decisions & Document Vault
           </p>
         </div>
       </div>
@@ -77,12 +86,12 @@ export function Header({
               className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold transition ${
                 currentUser.role === r
                   ? r === 'CEO'
-                    ? 'bg-amber-500 text-black shadow-sm'
+                    ? 'bg-amber-500 text-slate-950 shadow-sm'
                     : r === 'HOD'
-                    ? 'bg-purple-600 text-white shadow-sm'
+                    ? 'bg-blue-600 text-white shadow-sm'
                     : r === 'HR'
                     ? 'bg-rose-600 text-white shadow-sm'
-                    : 'bg-blue-600 text-white shadow-sm'
+                    : 'bg-slate-700 text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >
@@ -100,35 +109,40 @@ export function Header({
           >
             <Bell className="w-4 h-4" />
             {unreadNotificationsCount !== undefined && unreadNotificationsCount > 0 && (
-              <span className="w-2 h-2 rounded-full bg-blue-500 absolute top-1 right-1"></span>
+              <span className="w-2 h-2 rounded-full bg-amber-500 absolute top-1 right-1"></span>
             )}
           </button>
         )}
 
-        {/* Current User Identity */}
-        <button
-          onClick={onOpenTeamDirectory}
-          className="flex items-center gap-2 pl-2 pr-1 py-1 rounded-lg hover:bg-slate-800/60 transition group text-left"
-          title="Open Team Directory"
-        >
-          <div className="w-7 h-7 rounded-full bg-slate-800 border border-slate-700 overflow-hidden shrink-0">
-            {currentUser.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={currentUser.avatar_url} alt={currentUser.full_name} className="w-full h-full object-cover" />
-            ) : (
-              <span className="text-xs font-bold text-slate-300 flex items-center justify-center h-full">
-                {currentUser.full_name[0]}
-              </span>
-            )}
-          </div>
-          <div className="hidden lg:block">
-            <p className="text-xs font-semibold text-slate-200 leading-tight group-hover:text-white">
-              {currentUser.full_name}
-            </p>
-            <p className="text-[10px] text-slate-400 leading-none">{currentUser.designation}</p>
-          </div>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 ml-0.5" />
-        </button>
+        {/* Current User Identity & Profile Upload Action */}
+        <div className="flex items-center gap-1">
+          <button
+            onClick={onOpenEditProfile || onOpenTeamDirectory}
+            className="flex items-center gap-2 pl-2 pr-1.5 py-1 rounded-lg hover:bg-slate-800/60 transition group text-left border border-transparent hover:border-slate-800"
+            title="Edit Profile & Photo"
+          >
+            <div className="relative w-7 h-7 rounded-full bg-slate-800 border border-slate-700 overflow-hidden shrink-0 group-hover:border-amber-500/50 transition">
+              {currentUser.avatar_url ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={currentUser.avatar_url} alt={currentUser.full_name} className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-xs font-bold text-slate-300 flex items-center justify-center h-full">
+                  {currentUser.full_name[0]}
+                </span>
+              )}
+              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
+                <Camera className="w-3 h-3 text-amber-300" />
+              </div>
+            </div>
+            <div className="hidden lg:block">
+              <p className="text-xs font-semibold text-slate-200 leading-tight group-hover:text-amber-300 transition">
+                {currentUser.full_name}
+              </p>
+              <p className="text-[10px] text-slate-400 leading-none">{currentUser.designation}</p>
+            </div>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 ml-0.5" />
+          </button>
+        </div>
       </div>
     </header>
   );

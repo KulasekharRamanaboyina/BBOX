@@ -44,7 +44,7 @@ export function ExecutiveDashboard({
             </span>
           </div>
           <p className="text-xs text-slate-400">
-            Real-time executive oversight for {currentUser.full_name} ({currentUser.role}) • Apex Horizon Technologies BKC
+            Real-time executive oversight for {currentUser.full_name} ({currentUser.role}) • 5M Collective Hyderabad HQ
           </p>
         </div>
 
@@ -86,10 +86,10 @@ export function ExecutiveDashboard({
         <div className="p-4 rounded-xl bg-[#0C1322] border border-[#1E293B] space-y-1">
           <div className="flex items-center justify-between text-slate-400 text-xs">
             <span>Corporate Personnel</span>
-            <Users className="w-4 h-4 text-purple-400" />
+            <Users className="w-4 h-4 text-amber-400" />
           </div>
           <p className="text-2xl font-bold text-white font-mono">{kpis.activeStaff}</p>
-          <p className="text-[10px] text-slate-500 font-mono">Mumbai, BLR & Gurgaon</p>
+          <p className="text-[10px] text-slate-500 font-mono">Hyderabad, BLR & Remote</p>
         </div>
       </div>
 

@@ -9,6 +9,7 @@ import { RightDiscussion } from '@/components/RightDiscussion';
 import { CreateGroupModal } from '@/components/Modals/CreateGroupModal';
 import { CreateTopicModal } from '@/components/Modals/CreateTopicModal';
 import { TeamDirectoryModal } from '@/components/Modals/TeamDirectoryModal';
+import { EditProfileModal } from '@/components/Modals/EditProfileModal';
 import { ApprovalCentre } from '@/components/Workflows/ApprovalCentre';
 import { MyActions } from '@/components/Workflows/MyActions';
 import { NotificationPanel } from '@/components/Workflows/NotificationPanel';
@@ -43,6 +44,7 @@ export default function WorkspacePage() {
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
   const [isCreateTopicOpen, setIsCreateTopicOpen] = useState(false);
   const [isTeamDirectoryOpen, setIsTeamDirectoryOpen] = useState(false);
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isNotificationPanelOpen, setIsNotificationPanelOpen] = useState(false);
 
   // Mobile column navigation ('left' | 'middle' | 'right')
@@ -248,6 +250,7 @@ export default function WorkspacePage() {
         unreadNotificationsCount={notifications.filter((n) => !n.read).length}
         onOpenNotifications={() => setIsNotificationPanelOpen(!isNotificationPanelOpen)}
         onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
+        onOpenEditProfile={() => setIsEditProfileOpen(true)}
         onSearchClick={() => alert('Global Search: Press Enter to filter topics by subject line or attachment.')}
       />
 
@@ -551,6 +554,17 @@ export default function WorkspacePage() {
         isOpen={isTeamDirectoryOpen}
         onClose={() => setIsTeamDirectoryOpen(false)}
         profiles={profiles}
+        onProfilesChanged={() => refreshWorkspace()}
+      />
+
+      <EditProfileModal
+        isOpen={isEditProfileOpen}
+        onClose={() => setIsEditProfileOpen(false)}
+        currentUser={currentUser}
+        onProfileUpdated={(updated) => {
+          setCurrentUser(updated);
+          refreshWorkspace();
+        }}
       />
     </div>
   );

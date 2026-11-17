@@ -1,5 +1,5 @@
 {
-  "name": "bbox",
+  "name": "5mc-bbox",
   "version": "2.0.0",
   "private": true,
   "scripts": {
@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "db:push": "supabase db push"
   },
   "dependencies": {
     "@supabase/ssr": "^0.5.2",

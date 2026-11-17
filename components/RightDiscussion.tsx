@@ -147,15 +147,15 @@ export function RightDiscussion({
           </p>
         </div>
 
-        {/* Right Actions: AI Briefing & Status Selector */}
+        {/* Right Actions: Executive Briefing & Status Selector */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* AI Executive Briefing Button */}
+          {/* Executive Topic Briefing Button */}
           <button
             onClick={() => setIsAiBriefingOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600/20 to-indigo-600/20 hover:from-blue-600/30 hover:to-indigo-600/30 border border-blue-500/30 text-blue-300 hover:text-white text-xs font-medium shadow-sm transition"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-amber-500/30 text-amber-300 hover:text-amber-200 text-xs font-medium shadow-sm transition"
           >
-            <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-            <span className="hidden sm:inline">AI Executive Briefing</span>
+            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">Executive Briefing</span>
             <span className="sm:hidden">Brief</span>
           </button>
 
@@ -243,10 +243,10 @@ export function RightDiscussion({
                       senderRole === 'CEO'
                         ? 'bg-amber-950 text-amber-300 border border-amber-800'
                         : senderRole === 'HOD'
-                        ? 'bg-purple-950 text-purple-300 border border-purple-800'
+                        ? 'bg-blue-950/80 text-blue-300 border border-blue-800'
                         : senderRole === 'HR'
                         ? 'bg-rose-950 text-rose-300 border border-rose-800'
-                        : 'bg-blue-950 text-blue-300 border border-blue-800'
+                        : 'bg-slate-800 text-slate-300 border border-slate-700'
                     }`}
                   >
                     {senderRole}

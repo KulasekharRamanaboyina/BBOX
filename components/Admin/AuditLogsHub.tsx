@@ -117,7 +117,7 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
                         evt.actor?.role === 'CEO'
                           ? 'bg-amber-950 text-amber-300'
                           : evt.actor?.role === 'HOD'
-                          ? 'bg-purple-950 text-purple-300'
+                          ? 'bg-blue-950/80 text-blue-300'
                           : evt.actor?.role === 'HR'
                           ? 'bg-rose-950 text-rose-300'
                           : 'bg-blue-950 text-blue-300'

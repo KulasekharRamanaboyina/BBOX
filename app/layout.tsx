@@ -2,8 +2,12 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'BBOX 2.0 — Business Box',
-  description: 'Enterprise Official Team Communication, Decisions & Document Management',
+  title: '5MC BBOX — 5M Collective',
+  description: '5M Collective — Official Team Communication, Decisions & Document Management',
+  icons: {
+    icon: '/5m-collective-logo.png',
+    apple: '/5m-collective-logo.png',
+  },
 };
 
 export default function RootLayout({

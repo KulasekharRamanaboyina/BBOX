@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Sparkles, CheckCircle2, Clock, FileText, ShieldCheck } from 'lucide-react';
+import { X, CheckCircle2, Clock, FileText, ShieldCheck, AlignLeft } from 'lucide-react';
 import { Topic, Message } from '@/types';
 
 interface AiBriefingModalProps {
@@ -12,23 +12,24 @@ interface AiBriefingModalProps {
 export function AiBriefingModal({ isOpen, onClose, topic, messages }: AiBriefingModalProps) {
   if (!isOpen || !topic) return null;
 
-  // Extract simulated dynamic AI briefing insights from current topic & messages
-  const decisionCount = messages.filter((m) => m.content.toLowerCase().includes('approved') || m.content.toLowerCase().includes('sign-off')).length;
-  const pendingActions = messages.filter((m) => m.content.toLowerCase().includes('need') || m.content.toLowerCase().includes('submitted') || m.content.toLowerCase().includes('allocation')).length;
+  const decisionCount = messages.filter(
+    (m) => m.content.toLowerCase().includes('approved') || m.content.toLowerCase().includes('sign-off')
+  ).length;
   const hasVoiceNote = messages.some((m) => m.message_type === 'voice');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-      <div className="bg-[#0F172A] border border-blue-900/50 rounded-xl w-full max-w-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-[#0F172A] border border-[#1E293B] rounded-xl w-full max-w-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#1E293B] bg-[#0A0F1D]">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 text-white shadow-md shadow-blue-500/20">
-              <Sparkles className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+              <AlignLeft className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-semibold text-slate-100 text-sm">AI Executive Topic Briefing</h3>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800/60">
+                <h3 className="font-semibold text-slate-100 text-sm">Executive Topic Briefing</h3>
+                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-950/80 text-amber-300 border border-amber-500/30">
                   Real-time Synthesis
                 </span>
               </div>
@@ -47,15 +48,19 @@ export function AiBriefingModal({ isOpen, onClose, topic, messages }: AiBriefing
           {/* Executive Overview */}
           <div className="p-4 rounded-xl bg-[#080D1A] border border-[#1E293B] space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-blue-400 uppercase tracking-wider font-mono">
-                Executive Synthesis
+              <span className="text-xs font-semibold text-amber-400 uppercase tracking-wider font-mono">
+                Executive Overview
               </span>
               <span className="text-[11px] text-slate-400 flex items-center gap-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Topic Verified
               </span>
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              This discussion addresses critical operational milestones under priority <span className="text-white font-semibold uppercase">{topic.priority}</span>. Current governance status is <span className="text-amber-300 font-semibold">{topic.status.replace('_', ' ')}</span> with {messages.length} active audit-logged messages and {topic.attachment_count || 1} verified corporate attachments.
+              This discussion addresses critical operational milestones under priority{' '}
+              <span className="text-white font-semibold uppercase">{topic.priority}</span>. Current governance status is{' '}
+              <span className="text-amber-400 font-semibold">{topic.status.replace('_', ' ')}</span> with{' '}
+              {messages.length} active audit-logged messages and {topic.attachment_count || 1} verified corporate
+              attachments.
             </p>
           </div>
 
@@ -90,7 +95,7 @@ export function AiBriefingModal({ isOpen, onClose, topic, messages }: AiBriefing
               </div>
               {hasVoiceNote && (
                 <div className="flex items-start gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400 mt-1.5 shrink-0"></span>
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 mt-1.5 shrink-0"></span>
                   <p>Voice note briefing from VFX Lead regarding GPU shader caching bottlenecks requires HOD review.</p>
                 </div>
               )}
@@ -100,19 +105,19 @@ export function AiBriefingModal({ isOpen, onClose, topic, messages }: AiBriefing
           {/* Attached Artifacts */}
           <div className="space-y-2">
             <h4 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-blue-400" />
+              <FileText className="w-4 h-4 text-slate-400" />
               <span>Referenced Files & Media</span>
             </h4>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-lg bg-[#080D1A] border border-[#1E293B] flex items-center gap-2">
                 <div className="p-1 rounded bg-emerald-500/10 text-emerald-400 font-mono text-[10px]">XLSX</div>
                 <div className="truncate">
-                  <p className="text-slate-200 font-medium truncate text-[11px]">BKC_Capex_Model.xlsx</p>
+                  <p className="text-slate-200 font-medium truncate text-[11px]">Hyderabad_Capex_Model.xlsx</p>
                   <p className="text-[10px] text-slate-500">2.4 MB • Q3 Outlay</p>
                 </div>
               </div>
               <div className="p-2.5 rounded-lg bg-[#080D1A] border border-[#1E293B] flex items-center gap-2">
-                <div className="p-1 rounded bg-blue-500/10 text-blue-400 font-mono text-[10px]">WEBM</div>
+                <div className="p-1 rounded bg-amber-500/10 text-amber-400 font-mono text-[10px]">WEBM</div>
                 <div className="truncate">
                   <p className="text-slate-200 font-medium truncate text-[11px]">shot_42_brief.webm</p>
                   <p className="text-[10px] text-slate-500">48s • Voice Note</p>
@@ -123,7 +128,7 @@ export function AiBriefingModal({ isOpen, onClose, topic, messages }: AiBriefing
         </div>
 
         <div className="px-5 py-3 border-t border-[#1E293B] bg-[#0A0F1D] flex items-center justify-between">
-          <span className="text-[11px] text-slate-500 font-mono">BBOX AI Engine v2.0</span>
+          <span className="text-[11px] text-slate-500 font-mono">5MC BBOX Executive Briefing Engine</span>
           <button
             onClick={onClose}
             className="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg transition"

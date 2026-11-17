@@ -230,12 +230,12 @@ export function LeftRail({
             onClick={() => onSelectSmartView('file_library')}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
               activeSmartView === 'file_library'
-                ? 'bg-purple-600/20 text-purple-300 font-medium'
+                ? 'bg-amber-500/10 text-amber-300 font-medium'
                 : 'text-slate-300 hover:bg-slate-800/40 hover:text-slate-100'
             }`}
           >
             <span className="flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-purple-400" />
+              <FileText className="w-3.5 h-3.5 text-amber-400" />
               <span>File Library & Versions</span>
             </span>
           </button>

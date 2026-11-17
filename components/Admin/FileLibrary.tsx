@@ -10,6 +10,8 @@ import {
   ChevronRight,
   ShieldCheck,
   CheckCircle2,
+  Cloud,
+  ExternalLink,
 } from 'lucide-react';
 import { Attachment, AttachmentVersion, Profile } from '@/types';
 import { bboxStore } from '@/lib/store';
@@ -94,7 +96,7 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
                         ? 'bg-emerald-950 text-emerald-300'
                         : isAudio
                         ? 'bg-blue-950 text-blue-300'
-                        : 'bg-purple-950 text-purple-300'
+                        : 'bg-amber-950 text-amber-300'
                     }`}
                   >
                     {isSpreadsheet ? 'XLSX' : isAudio ? 'AUDIO' : 'DOC'}
@@ -116,6 +118,36 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
       <div className="flex-1 overflow-y-auto p-6 space-y-5">
         {selectedAttachment ? (
           <div className="max-w-2xl space-y-5">
+            {/* Google Drive Company Storage Sync Banner */}
+            <div className="p-3.5 rounded-xl bg-[#0C1322] border border-[#1E293B] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 font-bold shrink-0">
+                  <Cloud className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-200">Company Google Drive Vault</span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
+                      LIVE SYNC
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    5M Collective account: <span className="font-mono text-slate-300">5mcollectivehyd@gmail.com</span>
+                  </p>
+                </div>
+              </div>
+
+              <a
+                href="https://drive.google.com/drive/folders/5MC-BBOX-STORAGE-VAULT"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 hover:text-amber-200 text-xs font-medium transition shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open Google Drive</span>
+              </a>
+            </div>
+
             {/* Header */}
             <div className="flex items-start justify-between border-b border-[#1E293B] pb-4">
               <div>

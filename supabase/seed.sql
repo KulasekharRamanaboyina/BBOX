@@ -1,7 +1,7 @@
 -- ====================================================================
--- BBOX 2.0 (Business Box) — Seed Data
--- Company: Apex Horizon Technologies Pvt Ltd (Mumbai HQ)
--- Realistic Indian Enterprise Persona Across 4 Roles:
+-- 5MC BBOX — Business Box Seed Data
+-- Company: 5M Collective (Hyderabad HQ)
+-- Realistic Enterprise Persona Across 4 Roles:
 -- CEO: Rajesh Singhania
 -- HOD: Priya Sharma (Tech/Product), Rohan Verma (Finance/Legal)
 -- HR:  Sunita Nair (People & Culture)
@@ -12,10 +12,10 @@
 INSERT INTO organisations (id, name, slug, domain, hq_location)
 VALUES (
   '11111111-1111-1111-1111-111111111111',
-  'Apex Horizon Technologies Pvt Ltd',
-  'apex-horizon',
-  'apexhorizon.in',
-  'BKC, Bandra East, Mumbai, Maharashtra 400051'
+  '5M Collective',
+  '5m-collective',
+  '5mcollective.in',
+  'Road No. 36, Jubilee Hills, Hyderabad, Telangana 500033'
 ) ON CONFLICT (id) DO NOTHING;
 
 -- 2. Profiles

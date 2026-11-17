@@ -91,6 +91,90 @@ export class BBoxDataStore {
     return [...this.profiles];
   }
 
+  public updateProfileAvatar(userId: string, avatarUrl: string): Profile {
+    const profile = this.profiles.find((p) => p.id === userId);
+    if (!profile) {
+      throw new Error(`User with ID ${userId} not found`);
+    }
+    profile.avatar_url = avatarUrl;
+    profile.updated_at = new Date().toISOString();
+
+    // Log audit event
+    this.recordAuditEvent('PROFILE_AVATAR_UPLOAD', 'profile', userId, {
+      user_name: profile.full_name,
+      avatar_updated: true,
+    });
+
+    return { ...profile };
+  }
+
+  public updateProfile(userId: string, updates: Partial<Profile>): Profile {
+    const profile = this.profiles.find((p) => p.id === userId);
+    if (!profile) {
+      throw new Error(`User with ID ${userId} not found`);
+    }
+    Object.assign(profile, updates, { updated_at: new Date().toISOString() });
+
+    this.recordAuditEvent('PROFILE_UPDATED', 'profile', userId, { updates });
+
+    return { ...profile };
+  }
+
+  public inviteEmployee(data: {
+    full_name: string;
+    email: string;
+    designation: string;
+    department?: string;
+    role: OrgRole;
+    phone?: string;
+    city?: string;
+    avatar_url?: string;
+  }): Profile {
+    const actor = this.getCurrentUser();
+    // Rule #2: Only CEO and HOD can invite team members
+    if (actor.role !== 'CEO' && actor.role !== 'HOD') {
+      throw new Error('SECURITY RESTRICTION: Only CEO and HOD roles can invite or onboard new team members.');
+    }
+
+    const newProfile: Profile = {
+      id: `emp_${Date.now()}`,
+      full_name: data.full_name,
+      display_name: `${data.full_name.split(' ')[0]} (${data.role})`,
+      email: data.email,
+      designation: data.designation,
+      role: data.role,
+      phone: data.phone || '+91 98000 00000',
+      city: data.city || 'Hyderabad',
+      availability_status: 'available',
+      avatar_url: data.avatar_url,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    this.profiles.push(newProfile);
+
+    // Add to General group automatically
+    const generalGroup = this.groups.find((g) => g.name.toLowerCase().includes('general') || g.slug === 'general');
+    if (generalGroup) {
+      this.groupMemberships.push({
+        id: `gm_${Date.now()}`,
+        group_id: generalGroup.id,
+        user_id: newProfile.id,
+        role_in_group: 'member',
+        joined_at: new Date().toISOString(),
+      });
+    }
+
+    // Log immutable audit event
+    this.recordAuditEvent('EMPLOYEE_INVITED', 'profile', newProfile.id, {
+      invited_email: data.email,
+      invited_role: data.role,
+      invited_by: actor.full_name,
+    });
+
+    return { ...newProfile };
+  }
+
   // ------------------------------------------------------------------
   // Groups & Access Checks
   // ------------------------------------------------------------------

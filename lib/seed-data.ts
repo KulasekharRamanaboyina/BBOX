@@ -2,10 +2,10 @@ import { Organisation, Profile, Department, Group, GroupMembership, Topic, Messa
 
 export const SEED_ORGANISATION: Organisation = {
   id: '11111111-1111-1111-1111-111111111111',
-  name: 'Apex Horizon Technologies Pvt Ltd',
-  slug: 'apex-horizon',
-  domain: 'apexhorizon.in',
-  hq_location: 'BKC, Bandra East, Mumbai, Maharashtra 400051',
+  name: '5M Collective',
+  slug: '5m-collective',
+  domain: '5mcollective.in',
+  hq_location: 'Road No. 36, Jubilee Hills, Hyderabad, Telangana 500033',
   created_at: '2026-01-10T09:00:00Z',
 };
 
