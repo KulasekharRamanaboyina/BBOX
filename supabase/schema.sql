@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS messages (
   sender_id UUID NOT NULL REFERENCES profiles(id),
   content TEXT NOT NULL,
   message_type message_type_enum DEFAULT 'text',
+  delivery_status VARCHAR(20) DEFAULT 'sent', -- 'sent', 'delivered', 'read'
   is_pinned BOOLEAN DEFAULT FALSE,
   is_deleted BOOLEAN DEFAULT FALSE,
   deleted_by UUID REFERENCES profiles(id),
@@ -153,7 +154,7 @@ CREATE TABLE IF NOT EXISTS message_revisions (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 11. Attachments (Documents, Images, Voice Notes)
+-- 11. Attachments (Google Drive Primary Storage with Secondary Backup & Provider Abstraction)
 CREATE TABLE IF NOT EXISTS attachments (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   topic_id UUID NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
@@ -162,12 +163,31 @@ CREATE TABLE IF NOT EXISTS attachments (
   file_name VARCHAR(255) NOT NULL,
   file_size BIGINT NOT NULL,
   mime_type VARCHAR(100) NOT NULL,
+  storage_provider VARCHAR(50) DEFAULT 'google_drive_primary', -- 'google_drive_primary', 'supabase_storage', etc.
+  provider_file_id TEXT NOT NULL,
+  backup_storage_provider VARCHAR(50) DEFAULT 'google_drive_backup',
+  backup_file_id TEXT,
+  checksum_sha256 VARCHAR(64),
+  sync_status VARCHAR(50) DEFAULT 'synced', -- 'synced', 'sync_pending', 'failed'
   storage_path TEXT NOT NULL,
   bucket_name VARCHAR(100) NOT NULL, -- 'documents', 'chat-attachments', 'voice-notes'
   version INT DEFAULT 1,
   duration_seconds INT, -- For voice notes
   waveform_data JSONB, -- For voice waveform visualization
   created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 11b. Storage Provider Mappings (File Migration Readiness & Multi-Cloud Metadata)
+CREATE TABLE IF NOT EXISTS storage_provider_mappings (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  attachment_id UUID NOT NULL REFERENCES attachments(id) ON DELETE CASCADE,
+  provider VARCHAR(50) NOT NULL, -- 'google_drive_primary', 'google_drive_backup', 'supabase_storage', 'cloudflare_r2'
+  external_file_id TEXT NOT NULL,
+  checksum_sha256 VARCHAR(64) NOT NULL,
+  is_primary BOOLEAN DEFAULT TRUE,
+  verified_at TIMESTAMPTZ DEFAULT NOW(),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (attachment_id, provider)
 );
 
 -- 12. Attachment Versions
@@ -333,6 +353,7 @@ ALTER TABLE topic_participants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE message_revisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE attachments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE storage_provider_mappings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE attachment_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE decisions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE approval_requests ENABLE ROW LEVEL SECURITY;
@@ -514,6 +535,17 @@ WITH CHECK (
     SELECT 1 FROM topics t
     WHERE t.id = attachments.topic_id
     AND is_group_member(t.group_id)
+  )
+);
+
+CREATE POLICY "Storage mappings viewable only by group members or CEO"
+ON storage_provider_mappings FOR SELECT TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM attachments a
+    JOIN topics t ON a.topic_id = t.id
+    WHERE a.id = storage_provider_mappings.attachment_id
+    AND (is_group_member(t.group_id) OR get_user_org_role(t.organisation_id) = 'CEO')
   )
 );
 
