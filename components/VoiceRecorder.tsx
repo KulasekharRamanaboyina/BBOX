@@ -79,7 +79,7 @@ export function VoiceRecorder({ onSendVoiceNote, onCancel }: VoiceRecorderProps)
 
         <button
           onClick={handleSend}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shadow-md shadow-blue-500/20 transition"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold shadow-md shadow-amber-500/20 transition"
         >
           <Send className="w-3.5 h-3.5" />
           <span>Send Audio</span>

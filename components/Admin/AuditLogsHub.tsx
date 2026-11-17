@@ -70,14 +70,14 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
             placeholder="Search by action, actor, or resource..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-[#05080F] border border-[#1E293B] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 font-sans"
+            className="w-full bg-[#05080F] border border-[#1E293B] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 font-sans"
           />
         </div>
 
         <select
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
-          className="bg-[#05080F] border border-[#1E293B] rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+          className="bg-[#05080F] border border-[#1E293B] rounded-lg px-3 py-1.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
         >
           <option value="ALL">All Actions</option>
           <option value="MESSAGE_SOFT_DELETED">MESSAGE_SOFT_DELETED</option>
@@ -117,10 +117,10 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
                         evt.actor?.role === 'CEO'
                           ? 'bg-amber-950 text-amber-300'
                           : evt.actor?.role === 'HOD'
-                          ? 'bg-blue-950/80 text-blue-300'
+                          ? 'bg-slate-800 text-amber-300'
                           : evt.actor?.role === 'HR'
                           ? 'bg-rose-950 text-rose-300'
-                          : 'bg-blue-950 text-blue-300'
+                          : 'bg-slate-800 text-slate-300'
                       }`}
                     >
                       {evt.actor?.role || 'SYS'}
@@ -134,7 +134,7 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
                         ? 'bg-rose-950 text-rose-300 border border-rose-800'
                         : evt.action.includes('VERIFIED')
                         ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                        : 'bg-blue-950 text-blue-300 border border-blue-800'
+                        : 'bg-amber-950 text-amber-300 border border-amber-800'
                     }`}
                   >
                     {evt.action}
@@ -144,7 +144,7 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
                 <td className="px-4 py-2.5 text-right">
                   <button
                     onClick={() => setSelectedEvent(evt)}
-                    className="p-1 rounded hover:bg-slate-800 text-blue-400 hover:text-blue-300 transition"
+                    className="p-1 rounded hover:bg-slate-800 text-amber-400 hover:text-amber-300 transition"
                     title="Inspect Audit JSON Payload"
                   >
                     <Eye className="w-4 h-4" />
@@ -162,7 +162,7 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
           <div className="bg-[#0F172A] border border-[#1E293B] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-[#1E293B] pb-3">
               <div className="flex items-center gap-2">
-                <Code2 className="w-4 h-4 text-blue-400" />
+                <Code2 className="w-4 h-4 text-amber-400" />
                 <h3 className="font-semibold text-slate-100 text-xs font-mono">
                   Audit Payload: {selectedEvent.action}
                 </h3>

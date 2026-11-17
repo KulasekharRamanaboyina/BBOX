@@ -86,12 +86,12 @@ export function Header({
               className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold transition ${
                 currentUser.role === r
                   ? r === 'CEO'
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
                     : r === 'HOD'
-                    ? 'bg-blue-600 text-white shadow-sm'
+                    ? 'bg-slate-700 text-amber-300 border border-amber-500/40 font-bold shadow-sm'
                     : r === 'HR'
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'bg-slate-700 text-white shadow-sm'
+                    ? 'bg-rose-950 text-rose-300 border border-rose-800 font-bold shadow-sm'
+                    : 'bg-slate-800 text-slate-200 border border-slate-700 font-bold shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
               }`}
             >

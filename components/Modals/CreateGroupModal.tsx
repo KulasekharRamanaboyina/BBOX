@@ -46,7 +46,7 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
       <div className="bg-[#0F172A] border border-[#1E293B] rounded-xl w-full max-w-md shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#1E293B] bg-[#0A0F1D]">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded bg-blue-500/10 text-blue-400">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
               <Users className="w-4 h-4" />
             </div>
             <div>
@@ -98,7 +98,7 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
                 placeholder="#GroupName"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition font-sans"
+                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition font-sans"
                 autoFocus
               />
             </div>
@@ -110,7 +110,7 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
                 placeholder="Briefly state the official purpose and department scope..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition resize-none"
+                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition resize-none"
               />
             </div>
 
@@ -123,7 +123,7 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
                 type="checkbox"
                 checked={isPrivate}
                 onChange={(e) => setIsPrivate(e.target.checked)}
-                className="w-4 h-4 rounded bg-slate-800 border-slate-700 text-blue-600 focus:ring-0 focus:ring-offset-0 cursor-pointer"
+                className="w-4 h-4 rounded bg-slate-800 border-slate-700 text-amber-500 focus:ring-0 focus:ring-offset-0 cursor-pointer"
               />
             </div>
 
@@ -137,7 +137,7 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg shadow-sm transition"
+                className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg shadow-sm transition"
               >
                 Create Group
               </button>

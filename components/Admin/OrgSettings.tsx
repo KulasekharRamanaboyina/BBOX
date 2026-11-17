@@ -26,7 +26,7 @@ export function OrgSettings({ currentUser }: OrgSettingsProps) {
       <div className="border-b border-[#1E293B] pb-4">
         <div className="flex items-center gap-2">
           <h2 className="text-lg font-bold text-slate-100">Enterprise Administration & Settings</h2>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
             Organisation ID: {SEED_ORGANISATION.slug}
           </span>
         </div>
@@ -38,7 +38,7 @@ export function OrgSettings({ currentUser }: OrgSettingsProps) {
       {/* Organisation Overview Card */}
       <div className="p-5 rounded-xl bg-[#0C1322] border border-[#1E293B] space-y-4">
         <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-mono flex items-center gap-2">
-          <Building2 className="w-4 h-4 text-blue-400" />
+          <Building2 className="w-4 h-4 text-amber-400" />
           <span>Entity Profile</span>
         </h3>
 
@@ -49,7 +49,7 @@ export function OrgSettings({ currentUser }: OrgSettingsProps) {
           </div>
           <div>
             <span className="text-slate-400 text-[10px] font-mono uppercase">Registered Domain</span>
-            <p className="font-mono text-blue-400 mt-0.5">{SEED_ORGANISATION.domain}</p>
+            <p className="font-mono text-amber-400 mt-0.5">{SEED_ORGANISATION.domain}</p>
           </div>
           <div>
             <span className="text-slate-400 text-[10px] font-mono uppercase">Headquarters</span>
@@ -109,13 +109,13 @@ export function OrgSettings({ currentUser }: OrgSettingsProps) {
         <div className="p-4 rounded-xl bg-[#0C1322] border border-[#1E293B] space-y-2">
           <div className="flex items-center justify-between text-xs text-slate-300 font-medium">
             <span className="flex items-center gap-1.5">
-              <HardDrive className="w-4 h-4 text-blue-400" />
+              <HardDrive className="w-4 h-4 text-amber-400" />
               <span>Storage Quota Utilization</span>
             </span>
             <span className="font-mono text-[11px] text-slate-400">14.8 GB / 100 GB</span>
           </div>
           <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-            <div className="h-full bg-blue-600 rounded-full" style={{ width: '15%' }}></div>
+            <div className="h-full bg-amber-500 rounded-full" style={{ width: '15%' }}></div>
           </div>
           <p className="text-[10px] text-slate-500 font-mono">
             Buckets: `documents` (100MB max file), `chat-attachments`, `voice-notes`

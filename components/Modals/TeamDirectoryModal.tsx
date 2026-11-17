@@ -462,7 +462,7 @@ export function TeamDirectoryModal({
                           profile.role === 'CEO'
                             ? 'bg-amber-500/10 text-amber-300 border border-amber-500/30'
                             : profile.role === 'HOD'
-                            ? 'bg-blue-500/10 text-blue-300 border border-blue-500/30'
+                            ? 'bg-slate-800 text-amber-300 border border-amber-500/40'
                             : profile.role === 'HR'
                             ? 'bg-rose-500/10 text-rose-300 border border-rose-500/30'
                             : 'bg-slate-800 text-slate-300 border border-slate-700'

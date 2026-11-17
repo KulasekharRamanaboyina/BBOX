@@ -64,7 +64,7 @@ export function ApprovalCentre({
             <h3 className="font-bold text-slate-100 text-sm tracking-tight">Approval Centre</h3>
             <p className="text-[11px] text-slate-400">Multi-step governance sign-offs</p>
           </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
             {approvals.length} Requests
           </span>
         </div>
@@ -81,7 +81,7 @@ export function ApprovalCentre({
                   onClick={() => setSelectedApproval(appr)}
                   className={`p-3 rounded-lg cursor-pointer transition space-y-1.5 ${
                     isSelected
-                      ? 'bg-[#121B2E] border border-blue-500/40 shadow-sm'
+                      ? 'bg-[#121B2E] border-l-4 border-l-amber-500 border border-slate-700 shadow-sm'
                       : 'hover:bg-[#0E1524] border border-transparent'
                   }`}
                 >
@@ -94,7 +94,7 @@ export function ApprovalCentre({
                           ? 'bg-rose-950/80 text-rose-300 border-rose-800'
                           : appr.status === 'changes_requested'
                           ? 'bg-amber-950/80 text-amber-300 border-amber-800'
-                          : 'bg-blue-950/80 text-blue-300 border-blue-800'
+                          : 'bg-amber-950/70 text-amber-300 border-amber-800/60'
                       }`}
                     >
                       {appr.status.replace('_', ' ')}
@@ -140,7 +140,7 @@ export function ApprovalCentre({
                 {onNavigateToTopic && (
                   <button
                     onClick={() => onNavigateToTopic(selectedApproval.topic_id)}
-                    className="flex items-center gap-1 text-xs text-blue-400 hover:text-blue-300 transition"
+                    className="flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 transition"
                   >
                     <span>View Originating Topic</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -233,7 +233,7 @@ export function ApprovalCentre({
                                 placeholder="Optional decision sign-off comments..."
                                 value={comments}
                                 onChange={(e) => setComments(e.target.value)}
-                                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500"
                               />
                               <div className="flex items-center gap-2">
                                 <button

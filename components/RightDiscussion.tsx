@@ -63,7 +63,7 @@ export function RightDiscussion({
     return (
       <main className="flex-1 bg-[#0B0F19] flex items-center justify-center p-8 text-center select-none">
         <div className="space-y-3 max-w-sm">
-          <div className="w-12 h-12 rounded-xl bg-blue-600/10 border border-blue-500/20 text-blue-400 flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
             <Layers className="w-6 h-6" />
           </div>
           <h3 className="font-semibold text-slate-200 text-sm">Select an Official Subject Topic</h3>
@@ -136,7 +136,7 @@ export function RightDiscussion({
               className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold uppercase border shrink-0 ${
                 topic.priority === 'urgent'
                   ? 'bg-rose-950/80 text-rose-300 border-rose-800'
-                  : 'bg-blue-950/80 text-blue-300 border-blue-800'
+                  : 'bg-slate-800 text-slate-300 border-slate-700'
               }`}
             >
               {topic.priority}
@@ -163,7 +163,7 @@ export function RightDiscussion({
           <select
             value={topic.status}
             onChange={(e) => onUpdateTopicStatus(e.target.value as Topic['status'])}
-            className="bg-[#080D1A] border border-[#1E293B] rounded-lg px-2.5 py-1.5 text-xs font-mono font-medium text-slate-200 focus:outline-none focus:border-blue-500 cursor-pointer"
+            className="bg-[#080D1A] border border-[#1E293B] rounded-lg px-2.5 py-1.5 text-xs font-mono font-medium text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
           >
             <option value="open">Open</option>
             <option value="pending_approval">Pending Approval</option>
@@ -178,7 +178,7 @@ export function RightDiscussion({
         {/* Topic Start Banner */}
         <div className="p-4 rounded-xl bg-[#080D1A] border border-[#1E293B] space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase text-blue-400 font-semibold tracking-wider">
+            <span className="text-[10px] font-mono uppercase text-amber-400 font-semibold tracking-wider">
               Official Topic Root
             </span>
             <span className="text-[10px] font-mono text-slate-500">
@@ -243,7 +243,7 @@ export function RightDiscussion({
                       senderRole === 'CEO'
                         ? 'bg-amber-950 text-amber-300 border border-amber-800'
                         : senderRole === 'HOD'
-                        ? 'bg-blue-950/80 text-blue-300 border border-blue-800'
+                        ? 'bg-slate-800 text-amber-300 border border-amber-500/30'
                         : senderRole === 'HR'
                         ? 'bg-rose-950 text-rose-300 border border-rose-800'
                         : 'bg-slate-800 text-slate-300 border border-slate-700'
@@ -290,7 +290,7 @@ export function RightDiscussion({
                               src={att.storage_path || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'}
                               alt={att.file_name}
                               onClick={() => setLightboxImage(att.storage_path || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80')}
-                              className="max-w-xs md:max-w-sm rounded-lg border border-[#1E293B] shadow-md cursor-pointer hover:border-blue-500 transition object-cover"
+                              className="max-w-xs md:max-w-sm rounded-lg border border-[#1E293B] shadow-md cursor-pointer hover:border-amber-500 transition object-cover"
                             />
                             <span className="text-[10px] font-mono text-slate-400 block mt-1">
                               {att.file_name} (Click to Zoom)
@@ -373,7 +373,7 @@ export function RightDiscussion({
           />
         ) : (
           <form onSubmit={handleSendText} className="space-y-2">
-            <div className="bg-[#080D1A] border border-[#1E293B] focus-within:border-blue-500 rounded-xl p-2.5 transition space-y-2">
+            <div className="bg-[#080D1A] border border-[#1E293B] focus-within:border-amber-500 rounded-xl p-2.5 transition space-y-2">
               <textarea
                 rows={2}
                 placeholder={`Message #${topic.title.slice(0, 30)}... (Enter to send, Shift+Enter for newline)`}
@@ -407,7 +407,7 @@ export function RightDiscussion({
                   <button
                     type="button"
                     onClick={() => setIsRecordingVoice(true)}
-                    className="p-1.5 rounded-lg hover:bg-blue-600/20 text-slate-400 hover:text-blue-400 transition"
+                    className="p-1.5 rounded-lg hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 transition"
                     title="Record Voice Note (One-Click)"
                   >
                     <Mic className="w-4 h-4" />
@@ -421,10 +421,10 @@ export function RightDiscussion({
                   <button
                     type="submit"
                     disabled={!inputText.trim()}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <span>Send</span>
-                    <Send className="w-3 h-3" />
+                    <Send className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>

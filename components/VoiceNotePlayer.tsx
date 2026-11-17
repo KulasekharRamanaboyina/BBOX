@@ -60,7 +60,7 @@ export function VoiceNotePlayer({
       {/* Play / Pause Button */}
       <button
         onClick={togglePlay}
-        className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-blue-500/20 transition"
+        className="w-8 h-8 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20 transition"
       >
         {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
       </button>
@@ -76,7 +76,7 @@ export function VoiceNotePlayer({
                 key={idx}
                 style={{ height: `${Math.max(20, height)}%` }}
                 className={`w-1 rounded-full transition-colors duration-150 ${
-                  isFilled ? 'bg-blue-500' : 'bg-slate-700'
+                  isFilled ? 'bg-amber-500' : 'bg-slate-700'
                 }`}
               />
             );

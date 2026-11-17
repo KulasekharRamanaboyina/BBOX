@@ -271,9 +271,9 @@ export default function WorkspacePage() {
 
       {/* Governance Feedback Banner */}
       {governanceFeedback && (
-        <div className="bg-blue-950/90 border-b border-blue-800/80 px-4 py-1.5 text-xs text-blue-200 flex items-center justify-between font-mono animate-in slide-in-from-top-2 duration-150 z-30">
+        <div className="bg-amber-950/90 border-b border-amber-800/80 px-4 py-1.5 text-xs text-amber-200 flex items-center justify-between font-mono animate-in slide-in-from-top-2 duration-150 z-30">
           <span>{governanceFeedback}</span>
-          <button onClick={() => setGovernanceFeedback(null)} className="text-blue-400 hover:text-white">
+          <button onClick={() => setGovernanceFeedback(null)} className="text-amber-400 hover:text-white">
             ×
           </button>
         </div>
@@ -283,19 +283,19 @@ export default function WorkspacePage() {
       <div className="md:hidden flex items-center justify-around bg-[#0A0F1D] border-b border-[#1E293B] text-xs py-2">
         <button
           onClick={() => setMobileTab('left')}
-          className={`px-3 py-1 rounded ${mobileTab === 'left' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400'}`}
+          className={`px-3 py-1 rounded ${mobileTab === 'left' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400'}`}
         >
           Workspaces
         </button>
         <button
           onClick={() => setMobileTab('middle')}
-          className={`px-3 py-1 rounded ${mobileTab === 'middle' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400'}`}
+          className={`px-3 py-1 rounded ${mobileTab === 'middle' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400'}`}
         >
           Topics ({topics.length})
         </button>
         <button
           onClick={() => setMobileTab('right')}
-          className={`px-3 py-1 rounded ${mobileTab === 'right' ? 'bg-blue-600 text-white font-bold' : 'text-slate-400'}`}
+          className={`px-3 py-1 rounded ${mobileTab === 'right' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400'}`}
         >
           Discussion
         </button>
@@ -429,7 +429,7 @@ export default function WorkspacePage() {
 
               <div className="p-3.5 rounded-xl bg-[#0C1322] border border-[#1E293B] flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-lg bg-blue-500/10 text-blue-400 font-mono text-xs font-bold">
+                  <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400 font-mono text-xs font-bold">
                     WEBM
                   </div>
                   <div>

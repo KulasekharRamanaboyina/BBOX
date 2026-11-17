@@ -56,7 +56,7 @@ export function CreateTopicModal({
       <div className="bg-[#0F172A] border border-[#1E293B] rounded-xl w-full max-w-lg shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#1E293B] bg-[#0A0F1D]">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 rounded bg-blue-500/10 text-blue-400">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
               <MessageSquarePlus className="w-4 h-4" />
             </div>
             <div>
@@ -88,7 +88,7 @@ export function CreateTopicModal({
             <select
               value={groupId}
               onChange={(e) => setGroupId(e.target.value)}
-              className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-blue-500 transition font-sans"
+              className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500 transition font-sans"
             >
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -109,7 +109,7 @@ export function CreateTopicModal({
               placeholder="e.g. Q3 Server Infrastructure Budget Review & Capex Sign-off"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition font-sans font-medium"
+              className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition font-sans font-medium"
               autoFocus
             />
           </div>
@@ -129,7 +129,9 @@ export function CreateTopicModal({
                         ? 'bg-rose-950/70 border-rose-600 text-rose-300 shadow-sm'
                         : p === 'high'
                         ? 'bg-amber-950/70 border-amber-600 text-amber-300 shadow-sm'
-                        : 'bg-blue-950/70 border-blue-600 text-blue-300 shadow-sm'
+                        : p === 'normal'
+                        ? 'bg-amber-500/10 border-amber-500/50 text-amber-300 shadow-sm'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 shadow-sm'
                       : 'bg-[#080D1A] border-[#1E293B] text-slate-400 hover:text-slate-200'
                   }`}
                 >
@@ -147,7 +149,7 @@ export function CreateTopicModal({
               placeholder="Provide background context, required decisions, or team tags..."
               value={initialMessage}
               onChange={(e) => setInitialMessage(e.target.value)}
-              className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition resize-none font-sans"
+              className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition resize-none font-sans"
             />
           </div>
 
@@ -161,7 +163,7 @@ export function CreateTopicModal({
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg shadow-sm transition"
+              className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg shadow-sm transition"
             >
               Initialize Topic
             </button>

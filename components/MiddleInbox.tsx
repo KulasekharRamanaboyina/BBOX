@@ -61,7 +61,7 @@ export function MiddleInbox({
 
           <button
             onClick={onOpenCreateTopic}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shadow-sm transition shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold shadow-sm transition shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New Topic</span>
@@ -77,7 +77,7 @@ export function MiddleInbox({
               placeholder="Filter topics by subject..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-[#05080F] border border-[#1E293B] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-blue-500 transition font-sans"
+              className="w-full bg-[#05080F] border border-[#1E293B] rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-amber-500 transition font-sans"
             />
           </div>
 
@@ -88,7 +88,7 @@ export function MiddleInbox({
                 onClick={() => setStatusFilter(status)}
                 className={`px-2 py-0.5 rounded capitalize whitespace-nowrap transition ${
                   statusFilter === status
-                    ? 'bg-blue-600/20 text-blue-400 font-bold border border-blue-500/30'
+                    ? 'bg-amber-500/10 text-amber-300 font-bold border border-amber-500/40'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
                 }`}
               >
@@ -117,7 +117,7 @@ export function MiddleInbox({
                 onClick={() => onSelectTopic(topic.id)}
                 className={`p-3 rounded-lg cursor-pointer transition relative space-y-2 ${
                   isSelected
-                    ? 'bg-[#121B2E] border border-blue-500/40 shadow-sm'
+                    ? 'bg-[#121B2E] border-l-4 border-l-amber-500 border border-slate-700 shadow-sm'
                     : 'hover:bg-[#0E1524] border border-transparent'
                 }`}
               >
@@ -128,7 +128,7 @@ export function MiddleInbox({
                     <span
                       className={`px-1.5 py-0.2 rounded font-mono font-medium uppercase border ${
                         topic.status === 'open'
-                          ? 'bg-blue-950/60 text-blue-300 border-blue-800/50'
+                          ? 'bg-slate-800 text-slate-300 border-slate-700'
                           : topic.status === 'pending_approval'
                           ? 'bg-amber-950/60 text-amber-300 border-amber-800/50'
                           : 'bg-emerald-950/60 text-emerald-300 border-emerald-800/50'
@@ -180,7 +180,7 @@ export function MiddleInbox({
                   <div className="flex items-center gap-2">
                     {/* Voice Note Icon */}
                     {topic.has_voice && (
-                      <span className="flex items-center gap-0.5 text-blue-400 font-mono">
+                      <span className="flex items-center gap-0.5 text-amber-400 font-mono">
                         <Mic className="w-3 h-3" />
                         <span>Voice</span>
                       </span>

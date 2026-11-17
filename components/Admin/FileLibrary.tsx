@@ -68,7 +68,7 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
             <h3 className="font-bold text-slate-100 text-sm tracking-tight">File Library & Versions</h3>
             <p className="text-[11px] text-slate-400">Departmental Document Repository</p>
           </div>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
             {attachments.length} Files
           </span>
         </div>
@@ -85,7 +85,7 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
                 onClick={() => handleSelectAttachment(att)}
                 className={`p-3 rounded-lg cursor-pointer transition space-y-1.5 ${
                   isSelected
-                    ? 'bg-[#121B2E] border border-blue-500/40 shadow-sm'
+                    ? 'bg-[#121B2E] border-l-4 border-l-amber-500 border border-slate-700 shadow-sm'
                     : 'hover:bg-[#0E1524] border border-transparent'
                 }`}
               >
@@ -95,8 +95,8 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
                       isSpreadsheet
                         ? 'bg-emerald-950 text-emerald-300'
                         : isAudio
-                        ? 'bg-blue-950 text-blue-300'
-                        : 'bg-amber-950 text-amber-300'
+                        ? 'bg-amber-950 text-amber-300'
+                        : 'bg-slate-800 text-slate-300'
                     }`}
                   >
                     {isSpreadsheet ? 'XLSX' : isAudio ? 'AUDIO' : 'DOC'}
@@ -165,7 +165,7 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowVersionModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg shadow-sm transition"
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg shadow-sm transition"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload Version</span>
@@ -190,7 +190,7 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
             {/* Version History List */}
             <div className="space-y-3">
               <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-mono flex items-center gap-1.5">
-                <History className="w-3.5 h-3.5 text-blue-400" />
+                <History className="w-3.5 h-3.5 text-amber-400" />
                 <span>Document Version History & Change Audit</span>
               </h3>
 
@@ -246,7 +246,7 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
                 placeholder="Document summary of revisions (e.g. Rate card updated with revised GST TDS rates)..."
                 value={newVersionSummary}
                 onChange={(e) => setNewVersionSummary(e.target.value)}
-                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500 resize-none font-sans"
+                className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500 resize-none font-sans"
                 required
               />
 
@@ -260,7 +260,7 @@ export function FileLibrary({ currentUser }: FileLibraryProps) {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg"
+                  className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg shadow-sm"
                 >
                   Confirm Version Upload
                 </button>

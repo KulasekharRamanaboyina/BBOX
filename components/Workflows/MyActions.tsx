@@ -48,7 +48,7 @@ export function MyActions({ tasks, currentUser, onRefresh, onNavigateToTopic }: 
       <div className="flex items-center justify-between border-b border-[#1E293B] pb-4">
         <div>
           <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-            <CheckSquare className="w-5 h-5 text-blue-400" />
+            <CheckSquare className="w-5 h-5 text-amber-400" />
             <span>My Actions & Assigned Tasks</span>
           </h2>
           <p className="text-xs text-slate-400">
@@ -58,7 +58,7 @@ export function MyActions({ tasks, currentUser, onRefresh, onNavigateToTopic }: 
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-lg shadow-sm transition"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold rounded-lg shadow-sm transition"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add Action</span>
@@ -73,7 +73,7 @@ export function MyActions({ tasks, currentUser, onRefresh, onNavigateToTopic }: 
             onClick={() => setFilter(st)}
             className={`px-3 py-1 rounded-md capitalize transition ${
               filter === st
-                ? 'bg-blue-600 text-white font-bold'
+                ? 'bg-amber-500 text-slate-950 font-bold'
                 : 'bg-[#080D1A] text-slate-400 hover:text-slate-200 border border-[#1E293B]'
             }`}
           >
@@ -90,7 +90,7 @@ export function MyActions({ tasks, currentUser, onRefresh, onNavigateToTopic }: 
             placeholder="e.g. Review GST filing annexures before Friday..."
             value={newTaskTitle}
             onChange={(e) => setNewTaskTitle(e.target.value)}
-            className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-blue-500"
+            className="w-full bg-[#080D1A] border border-[#1E293B] rounded-lg px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
             autoFocus
           />
           <div className="flex justify-end gap-2">
@@ -103,7 +103,7 @@ export function MyActions({ tasks, currentUser, onRefresh, onNavigateToTopic }: 
             </button>
             <button
               type="submit"
-              className="px-3 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded-lg font-medium"
+              className="px-3 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs rounded-lg font-semibold"
             >
               Create Action
             </button>
@@ -132,7 +132,7 @@ export function MyActions({ tasks, currentUser, onRefresh, onNavigateToTopic }: 
                 className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center transition shrink-0 ${
                   task.status === 'completed'
                     ? 'bg-emerald-600 border-emerald-500 text-white'
-                    : 'border-slate-600 hover:border-blue-500'
+                    : 'border-slate-600 hover:border-amber-500'
                 }`}
               >
                 {task.status === 'completed' && <CheckCircle2 className="w-3.5 h-3.5" />}
@@ -170,7 +170,7 @@ export function MyActions({ tasks, currentUser, onRefresh, onNavigateToTopic }: 
                   {onNavigateToTopic && (
                     <button
                       onClick={() => onNavigateToTopic(task.topic_id)}
-                      className="text-blue-400 hover:underline flex items-center gap-0.5 ml-auto"
+                      className="text-amber-400 hover:underline flex items-center gap-0.5 ml-auto"
                     >
                       <span>Topic</span>
                       <ExternalLink className="w-2.5 h-2.5" />

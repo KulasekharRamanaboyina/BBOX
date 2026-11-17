@@ -39,7 +39,7 @@ export function ExecutiveDashboard({
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-lg font-bold text-slate-100">Executive Operations Dashboard</h2>
-            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-800">
               C-Suite Governance
             </span>
           </div>
@@ -59,7 +59,7 @@ export function ExecutiveDashboard({
         <div className="p-4 rounded-xl bg-[#0C1322] border border-[#1E293B] space-y-1">
           <div className="flex items-center justify-between text-slate-400 text-xs">
             <span>Total Topics</span>
-            <Building2 className="w-4 h-4 text-blue-400" />
+            <Building2 className="w-4 h-4 text-amber-400" />
           </div>
           <p className="text-2xl font-bold text-white font-mono">{kpis.totalTopics}</p>
           <p className="text-[10px] text-slate-500 font-mono">{kpis.openTopics} active / unresolved</p>
@@ -105,7 +105,7 @@ export function ExecutiveDashboard({
             {onNavigateToApprovals && (
               <button
                 onClick={onNavigateToApprovals}
-                className="text-[11px] text-blue-400 hover:underline flex items-center gap-1"
+                className="text-[11px] text-amber-400 hover:underline flex items-center gap-1"
               >
                 <span>Approval Centre</span>
                 <ExternalLink className="w-3 h-3" />
@@ -144,7 +144,7 @@ export function ExecutiveDashboard({
         <div className="p-4 rounded-xl bg-[#0C1322] border border-[#1E293B] space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider font-mono flex items-center gap-1.5">
-              <AlertCircle className="w-3.5 h-3.5 text-blue-400" />
+              <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
               <span>Unresolved Subject Topics</span>
             </h3>
             <span className="text-[10px] font-mono text-slate-400">{unresolvedTopics.length} open</span>
@@ -155,14 +155,14 @@ export function ExecutiveDashboard({
               <div
                 key={top.id}
                 onClick={() => onNavigateToTopic && onNavigateToTopic(top.id)}
-                className="p-3 rounded-lg bg-[#080D1A] border border-[#1E293B] hover:border-blue-500/50 cursor-pointer transition space-y-1"
+                className="p-3 rounded-lg bg-[#080D1A] border border-[#1E293B] hover:border-amber-500/50 cursor-pointer transition space-y-1"
               >
                 <div className="flex items-center justify-between text-[10px]">
                   <span
                     className={`font-mono uppercase font-bold px-1.5 py-0.2 rounded border ${
                       top.priority === 'urgent'
                         ? 'bg-rose-950 text-rose-300 border-rose-800'
-                        : 'bg-blue-950 text-blue-300 border-blue-800'
+                        : 'bg-slate-800 text-slate-300 border-slate-700'
                     }`}
                   >
                     {top.priority}

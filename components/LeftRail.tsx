@@ -59,7 +59,7 @@ export function LeftRail({
         {canCreateGroup ? (
           <button
             onClick={onOpenCreateGroup}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-blue-600/10 hover:bg-blue-600 text-blue-400 hover:text-white text-[11px] font-medium border border-blue-500/20 transition"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/10 hover:bg-amber-500 text-amber-400 hover:text-slate-950 text-[11px] font-medium border border-amber-500/30 transition"
             title="Create Official Group (CEO / HOD Only)"
           >
             <Plus className="w-3 h-3" />
@@ -88,7 +88,7 @@ export function LeftRail({
             onClick={() => onSelectSmartView('all_topics')}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
               activeSmartView === 'all_topics'
-                ? 'bg-blue-600/20 text-blue-400 font-medium'
+                ? 'bg-amber-500/10 text-amber-300 font-medium border-l-2 border-l-amber-500'
                 : 'text-slate-300 hover:bg-slate-800/40 hover:text-slate-100'
             }`}
           >
@@ -150,12 +150,12 @@ export function LeftRail({
             onClick={() => onSelectSmartView('shared_files')}
             className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
               activeSmartView === 'shared_files'
-                ? 'bg-blue-600/20 text-blue-400 font-medium'
+                ? 'bg-amber-500/10 text-amber-300 font-medium border-l-2 border-l-amber-500'
                 : 'text-slate-300 hover:bg-slate-800/40 hover:text-slate-100'
             }`}
           >
             <span className="flex items-center gap-2">
-              <FileText className="w-3.5 h-3.5 text-blue-400" />
+              <FileText className="w-3.5 h-3.5 text-amber-400" />
               <span>Shared Files & Media</span>
             </span>
           </button>
@@ -200,12 +200,12 @@ export function LeftRail({
                 onClick={() => onSelectSmartView('executive_dashboard')}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition ${
                   activeSmartView === 'executive_dashboard'
-                    ? 'bg-blue-600/20 text-blue-400 font-medium'
+                    ? 'bg-amber-500/10 text-amber-300 font-medium border-l-2 border-l-amber-500'
                     : 'text-slate-300 hover:bg-slate-800/40 hover:text-slate-100'
                 }`}
               >
                 <span className="flex items-center gap-2">
-                  <TrendingUp className="w-3.5 h-3.5 text-blue-400" />
+                  <TrendingUp className="w-3.5 h-3.5 text-amber-400" />
                   <span>Executive Dashboard</span>
                 </span>
               </button>
@@ -275,17 +275,17 @@ export function LeftRail({
                   onClick={() => onSelectGroup(group.id)}
                   className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-md transition text-left ${
                     isSelected
-                      ? 'bg-blue-600 text-white font-medium shadow-sm'
+                      ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
                       : 'text-slate-300 hover:bg-slate-800/50 hover:text-slate-100'
                   }`}
                 >
                   <div className="flex items-center gap-2 truncate">
-                    <Hash className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-white' : 'text-slate-400'}`} />
+                    <Hash className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-slate-950 font-bold' : 'text-slate-400'}`} />
                     <span className="truncate">{group.name.replace('#', '')}</span>
                   </div>
                   {group.is_private && (
                     <span title="Restricted Channel">
-                      <Lock className={`w-3 h-3 shrink-0 ${isSelected ? 'text-blue-200' : 'text-slate-400'}`} />
+                      <Lock className={`w-3 h-3 shrink-0 ${isSelected ? 'text-slate-950' : 'text-slate-400'}`} />
                     </span>
                   )}
                 </button>

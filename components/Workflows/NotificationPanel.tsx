@@ -26,9 +26,9 @@ export function NotificationPanel({
       {/* Header */}
       <div className="p-3.5 border-b border-[#1E293B] bg-[#0A0F1D] flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Bell className="w-4 h-4 text-blue-400" />
+          <Bell className="w-4 h-4 text-amber-400" />
           <span className="text-xs font-semibold text-slate-100">Notifications</span>
-          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-blue-950 text-blue-300 border border-blue-800">
+          <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800">
             {notifications.filter((n) => !n.read).length} new
           </span>
         </div>
@@ -68,7 +68,7 @@ export function NotificationPanel({
                     notif.type === 'approval_required'
                       ? 'bg-amber-950 text-amber-300 border-amber-800'
                       : notif.type === 'task_assigned'
-                      ? 'bg-blue-950 text-blue-300 border-blue-800'
+                      ? 'bg-amber-950 text-amber-300 border border-amber-800'
                       : 'bg-emerald-950 text-emerald-300 border-emerald-800'
                   }`}
                 >
