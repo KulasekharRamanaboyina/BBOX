@@ -35,10 +35,29 @@ export default function LoginPage() {
 
   // Explain why a sign-in link sent the person back here, instead of silently showing the form again.
   useEffect(() => {
+    // Recovery, invitation and dashboard-sent links put the session (or an error)
+    // after the # in the address, which only the browser can read.
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const type = hash.get('type');
+    if (hash.get('access_token') && hash.get('refresh_token')) {
+      if (type === 'recovery' || type === 'invite') {
+        window.location.replace(`/auth/set-password${window.location.hash}`);
+        return;
+      }
+      createClient()
+        .auth.setSession({ access_token: hash.get('access_token')!, refresh_token: hash.get('refresh_token')! })
+        .then(({ error: err }) => {
+          if (err) {
+            window.history.replaceState(null, '', window.location.pathname);
+            setError('That sign-in link has expired or was already used. Request a new one below.');
+          } else window.location.replace('/');
+        });
+      return;
+    }
     const q = new URLSearchParams(window.location.search);
-    const why = q.get('error');
+    const why = q.get('error') || hash.get('error');
     if (!why) return;
-    const detail = q.get('error_description') || '';
+    const detail = q.get('error_description') || hash.get('error_description') || '';
     setError(
       /expired|invalid/i.test(detail)
         ? 'That sign-in link has expired or was already used. Request a new one below.'
@@ -48,6 +67,19 @@ export default function LoginPage() {
     );
     window.history.replaceState(null, '', window.location.pathname);
   }, []);
+
+  const handleForgotPassword = async () => {
+    setError(null);
+    setSuccessMessage(null);
+    if (!email.trim()) return setError('Enter your work email first, then choose “Forgot password?”.');
+    setLoading(true);
+    const { error: err } = await createClient().auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/auth/callback?next=/auth/set-password`,
+    });
+    setLoading(false);
+    if (err) setError(err.message);
+    else setSuccessMessage('Check your inbox. We sent you a link to set a new password.');
+  };
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,9 +278,14 @@ export default function LoginPage() {
               </div>
 
               <div>
-                <label htmlFor="password" className={labelCls}>
-                  Password
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="password" className="block text-sm font-medium text-ink">
+                    Password
+                  </label>
+                  <button type="button" onClick={handleForgotPassword} disabled={loading} className="text-[13px] font-semibold text-navy hover:underline">
+                    Forgot password?
+                  </button>
+                </div>
                 <div className="relative">
                   <Lock className={iconCls} />
                   <input

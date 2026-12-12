@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   const origin = new URL(request.url).origin;
   const { error: inviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { full_name: fullName },
-    redirectTo: `${origin}/auth/callback`,
+    redirectTo: `${origin}/auth/set-password`,
   });
 
   if (inviteErr) {
