@@ -21,7 +21,7 @@ interface HeaderProps {
   onToggleSidebar?: () => void;
 }
 
-async function signOut() {
+export async function signOut() {
   try {
     const supabase = createClient();
     await supabase.auth.signOut();

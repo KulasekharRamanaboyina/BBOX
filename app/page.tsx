@@ -55,6 +55,13 @@ export default function WorkspacePage() {
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [groupInfoTab, setGroupInfoTab] = useState<GroupInfoTab | null>(null);
+  // Set when group info is opened from somewhere other than the selected group (e.g. Settings).
+  const [groupInfoGroupId, setGroupInfoGroupId] = useState<string | null>(null);
+  const infoGroupId = groupInfoGroupId || selectedGroupId;
+  const closeGroupInfo = () => {
+    setGroupInfoTab(null);
+    setGroupInfoGroupId(null);
+  };
   const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -263,6 +270,22 @@ export default function WorkspacePage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isWorkspacesDrawerOpen]);
+
+  // A #settings-<section> address opens Settings on load; leaving Settings clears it.
+  useEffect(() => {
+    if (window.location.hash.startsWith('#settings-')) {
+      setActiveSmartView('org_settings');
+      setMobileTab('middle');
+    }
+  }, []);
+  const prevViewRef = useRef<string | null>(null);
+  useEffect(() => {
+    const left = prevViewRef.current === 'org_settings' && activeSmartView !== 'org_settings';
+    prevViewRef.current = activeSmartView;
+    if (left && window.location.hash.startsWith('#settings-')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  }, [activeSmartView]);
 
   // Role Switcher Handler
   const handleRoleSwitch = (role: OrgRole) => {
@@ -541,12 +564,34 @@ export default function WorkspacePage() {
           />
         );
       case 'audit_logs':
-        return <AuditLogsHub currentUser={currentUser} />;
+        return (
+          <AuditLogsHub
+            currentUser={currentUser}
+            onOpenTopic={openTopicAnywhere}
+            onOpenGroup={(id) => {
+              setGroupInfoGroupId(id);
+              setGroupInfoTab('about');
+            }}
+          />
+        );
       case 'file_library':
       case 'shared_files':
         return <FileLibrary currentUser={currentUser} onOpenTopic={openTopicAnywhere} />;
       case 'org_settings':
-        return <OrgSettings currentUser={currentUser} />;
+        return (
+          <OrgSettings
+            currentUser={currentUser}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={toggleSidebar}
+            onEditProfile={() => setIsEditProfileOpen(true)}
+            onOpenStatus={() => setIsStatusOpen(true)}
+            onOpenGroup={(id, tab) => {
+              setGroupInfoGroupId(id);
+              setGroupInfoTab(tab);
+            }}
+            onCreateGroup={() => setIsCreateGroupOpen(true)}
+          />
+        );
       default:
         return null;
     }
@@ -715,18 +760,18 @@ export default function WorkspacePage() {
         }}
       />
 
-      {groupInfoTab && selectedGroupId && (
+      {groupInfoTab && infoGroupId && (
         <GroupInfoModal
-          key={selectedGroupId}
-          groupId={selectedGroupId}
+          key={infoGroupId}
+          groupId={infoGroupId}
           initialTab={groupInfoTab}
           currentUser={currentUser}
-          onClose={() => setGroupInfoTab(null)}
+          onClose={closeGroupInfo}
           onChanged={() => {
             const next = bboxStore.getGroupsForCurrentUser();
-            if (!next.some((g) => g.id === selectedGroupId)) {
+            if (!next.some((g) => g.id === infoGroupId)) {
               // You removed yourself from a private group: leave it.
-              setGroupInfoTab(null);
+              closeGroupInfo();
               refreshWorkspace();
               return;
             }
