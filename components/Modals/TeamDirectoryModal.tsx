@@ -35,6 +35,8 @@ import { usePresence } from '@/lib/presence/PresenceProvider';
 import { AVAILABILITY } from '@/lib/ui/availability';
 import { fileToSquareDataUrl } from '@/lib/storage/client-image';
 import { ACCEPT_IMAGES } from '@/lib/storage/file-rules';
+import { JoinRequests } from './JoinRequests';
+import { DEPARTMENTS } from '@/components/JoinGate';
 
 interface TeamDirectoryModalProps {
   isOpen: boolean;
@@ -45,6 +47,8 @@ interface TeamDirectoryModalProps {
   onOpenTopic?: (topicId: string) => void;
   /** Open your own profile editor. */
   onEditProfile?: () => void;
+  /** Live mode: someone joined, so reload the workspace from the database. */
+  onWorkspaceChanged?: () => void;
 }
 
 type Person = Profile & { invited?: boolean };
@@ -135,6 +139,7 @@ export function TeamDirectoryModal({
   onProfilesChanged,
   onOpenTopic,
   onEditProfile,
+  onWorkspaceChanged,
 }: TeamDirectoryModalProps) {
   const presence = usePresence();
   const [profiles, setProfiles] = useState<Profile[]>(initialProfiles);
@@ -144,6 +149,7 @@ export function TeamDirectoryModal({
   const [pane, setPane] = useState<Pane>(null);
   const [banner, setBanner] = useState<{ tone: 'ok' | 'danger'; text: string } | null>(null);
   const [requested, setRequested] = useState<Set<string>>(new Set());
+  const [requestsKey, setRequestsKey] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const orderRef = useRef<string[]>([]);
@@ -443,6 +449,14 @@ export function TeamDirectoryModal({
         onBack={() => setPane(null)}
         existingEmails={everyone.map((p) => p.email?.toLowerCase()).filter(Boolean) as string[]}
         onInvited={(person, extra) => {
+          if (!person) {
+            // Live: the invitation is stored in the database.
+            setRequestsKey((k) => k + 1);
+            onWorkspaceChanged?.();
+            setBanner({ tone: 'ok', text: extra });
+            setPane(null);
+            return;
+          }
           refresh();
           setBanner({ tone: 'ok', text: `${person.full_name} has been invited as ${ROLE_META[person.role].label}.${extra}` });
           setPane({ kind: 'person', id: person.id });
@@ -612,6 +626,14 @@ export function TeamDirectoryModal({
         <div className="relative flex-1 min-h-0 flex flex-col">
           {toolbar(true)}
           <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 pb-6 bg-gradient-to-b from-white to-canvas/60">
+            {!DEMO && canInvite && !query && filter === 'all' && (
+              <JoinRequests
+                myRole={currentUser.role}
+                reloadKey={requestsKey}
+                onChanged={() => onWorkspaceChanged?.()}
+                onMessage={(tone, text) => setBanner({ tone, text })}
+              />
+            )}
             {visible.length === 0 ? (
               noMatches
             ) : view === 'cards' ? (
@@ -1460,14 +1482,17 @@ function InviteForm({
   existingEmails,
 }: {
   onBack: () => void;
-  onInvited: (p: Profile, extra: string) => void;
+  /** Demo: the new person. Live: null, with the message to show. */
+  onInvited: (p: Profile | null, extra: string) => void;
   existingEmails: string[];
 }) {
+  const me = bboxStore.getCurrentUser();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [title, setTitle] = useState('');
   const [role, setRole] = useState<OrgRole>('MEMBER');
   const [city, setCity] = useState('Hyderabad');
+  const [dept, setDept] = useState(DEPARTMENTS[0].slug);
   const [phone, setPhone] = useState('');
   const [avatar, setAvatar] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1495,18 +1520,21 @@ function InviteForm({
     setBusy(true);
     setError(null);
     try {
-      let extra = '';
       if (!DEMO) {
         const res = await fetch('/api/invitations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ fullName: name.trim(), email: email.trim(), departmentSlug: 'tech-core' }),
+          body: JSON.stringify({ fullName: name.trim(), email: email.trim(), departmentSlug: dept, role, title: title.trim() }),
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error || 'Could not send the invitation.');
-        if (json.emailSent) extra = ` An email is on its way to ${email.trim()}.`;
-        else if (json.tempPassword) extra = ` Share this temporary password with them privately: ${json.tempPassword}`;
+        const who = name.trim();
+        if (json.outcome === 'joined') onInvited(null, `${who} already had a BBOX login and has been added as ${ROLE_META[role].label}.`);
+        else if (json.emailSent) onInvited(null, `${who} is invited. An email is on its way to ${email.trim()}.`);
+        else onInvited(null, json.warning || `${who} is invited.`);
+        return;
       }
+      const extra = '';
       const person = bboxStore.inviteEmployee({
         full_name: name.trim(),
         email: email.trim(),
@@ -1579,6 +1607,17 @@ function InviteForm({
           <Field label="Job title" htmlFor="inv-title">
             <input id="inv-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Senior Producer" className={field} />
           </Field>
+          {!DEMO && (
+            <Field label="Department" htmlFor="inv-dept">
+              <select id="inv-dept" value={dept} onChange={(e) => setDept(e.target.value)} className={field}>
+                {DEPARTMENTS.map((d) => (
+                  <option key={d.slug} value={d.slug}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Based in" htmlFor="inv-city">
             <input id="inv-city" value={city} onChange={(e) => setCity(e.target.value)} placeholder="Hyderabad" className={field} />
           </Field>
@@ -1595,7 +1634,7 @@ function InviteForm({
                 ['MEMBER', 'Member', 'Takes part in their groups and topics'],
                 ['HOD', 'Head of department', 'Can invite people and manage groups'],
               ] as const
-            ).map(([value, label, hint]) => (
+            ).filter(([value]) => DEMO || value === 'MEMBER' || me.role === 'CEO').map(([value, label, hint]) => (
               <label
                 key={value}
                 className={`cursor-pointer rounded-xl px-3.5 py-3 ring-1 transition flex items-start gap-3 ${

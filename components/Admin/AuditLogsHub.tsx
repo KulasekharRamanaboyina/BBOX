@@ -87,6 +87,8 @@ interface Described {
   sensitive?: boolean;
 }
 
+const roleWords = (r: unknown) =>
+  r === 'HOD' ? 'a head of department' : r === 'HR' ? 'HR' : r === 'CEO' ? 'CEO' : 'a member';
 const str = (v: unknown) => (v === undefined || v === null ? '' : String(v));
 const quote = (v: unknown) => (str(v) ? `“${str(v)}”` : '');
 
@@ -215,7 +217,33 @@ export function describe(e: AuditEvent): Described {
         category: 'people',
         Icon: UserPlus,
         tone: 'ok',
-        text: `invited ${str(m.invited_email)}${m.invited_role ? ` as ${str(m.invited_role) === 'HOD' ? 'a head of department' : 'a member'}` : ''}`,
+        text: `invited ${str(m.name) || str(m.invited_email)}${m.invited_role ? ` as ${roleWords(m.invited_role)}` : ''}`,
+        note: str(m.name) && str(m.invited_email) ? str(m.invited_email) : undefined,
+      };
+    case 'MEMBER_JOINED':
+      return {
+        category: 'people',
+        Icon: UserCheck,
+        tone: 'ok',
+        text: `joined 5MCollective${m.role ? ` as ${roleWords(m.role)}` : ''}`,
+        note: m.via === 'invite' ? 'Accepted an invitation' : m.via === 'request' ? 'Their request was approved' : undefined,
+      };
+    case 'JOIN_REQUEST_APPROVED':
+      return {
+        category: 'people',
+        Icon: UserCheck,
+        tone: 'ok',
+        text: `let ${str(m.name) || 'someone'} join${m.role ? ` as ${roleWords(m.role)}` : ''}`,
+        note: str(m.email) || undefined,
+      };
+    case 'JOIN_REQUEST_DECLINED':
+      return {
+        category: 'people',
+        Icon: UserX,
+        tone: 'danger',
+        text: `declined ${str(m.name) || 'someone'}’s request to join`,
+        note: str(m.email) || undefined,
+        sensitive: true,
       };
     case 'PROFILE_UPDATED':
       return {

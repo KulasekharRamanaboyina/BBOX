@@ -354,7 +354,7 @@ export class BBoxDataStore {
   // ------------------------------------------------------------------
   // Group profile & membership management
   // ------------------------------------------------------------------
-  private normaliseGroupName(name: string) {
+  public normaliseGroupName(name: string) {
     const clean = name.trim().replace(/^#+/, '').replace(/\s+/g, '-');
     if (!clean) throw new Error('Give the group a name.');
     if (clean.length > 40) throw new Error('Keep the group name under 40 characters.');

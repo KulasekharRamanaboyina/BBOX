@@ -1,141 +1,111 @@
 import { NextResponse } from 'next/server';
-import crypto from 'crypto';
 import { createClient as createSupabaseAdmin } from '@supabase/supabase-js';
-import { getAuthenticatedSession } from '@/lib/auth/session';
 import { createServerSupabaseClient } from '@/lib/supabase/server';
 
+const ROLES = ['HOD', 'HR', 'MEMBER'] as const;
+
+/** Requests and invitations, for the CEO and heads of department. */
 export async function GET() {
   const supabase = createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const admin =
-    supabaseUrl && serviceKey
-      ? createSupabaseAdmin(supabaseUrl, serviceKey, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        })
-      : null;
-
-  const { data, error } = await (admin ?? supabase)
-    .from('department_join_requests')
-    .select('id, full_name, email, department_slug, status, created_at')
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
-  }
-
+  const { data, error } = await supabase.rpc('list_join_requests');
+  if (error) return NextResponse.json({ error: error.message }, { status: 403 });
   return NextResponse.json({ invitations: data ?? [] });
 }
 
+/**
+ * Invite someone. The database checks the caller is the CEO or a head of department.
+ * If the email already has a login they're added straight away; otherwise an
+ * invitation email is sent. Existing passwords are never changed.
+ */
 export async function POST(request: Request) {
   const supabase = createServerSupabaseClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const admin =
-    supabaseUrl && serviceKey
-      ? createSupabaseAdmin(supabaseUrl, serviceKey, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        })
-      : null;
-
-  const { data: membership } = await (admin ?? supabase)
-    .from('organisation_memberships')
-    .select('role')
-    .eq('user_id', user.id)
-    .eq('status', 'active')
-    .in('role', ['HOD', 'CEO'])
-    .limit(1)
-    .maybeSingle();
-
-  if (!membership) {
-    return NextResponse.json({ error: 'Only HOD or CEO can invite team members.' }, { status: 403 });
-  }
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const body = await request.json().catch(() => null);
-  const fullName = body?.fullName?.trim();
-  const email = body?.email?.trim()?.toLowerCase();
-  const departmentSlug = body?.departmentSlug?.trim();
+  const fullName = String(body?.fullName ?? '').trim();
+  const email = String(body?.email ?? '').trim().toLowerCase();
+  const departmentSlug = String(body?.departmentSlug ?? '').trim();
+  const title = String(body?.title ?? '').trim() || null;
+  const role = ROLES.includes(body?.role) ? body.role : 'MEMBER';
 
   if (!fullName || !email || !departmentSlug) {
+    return NextResponse.json({ error: 'Name, email and department are required.' }, { status: 400 });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ error: 'That email address doesn’t look right.' }, { status: 400 });
+  }
+
+  const { data: outcome, error } = await supabase.rpc('invite_member', {
+    p_full_name: fullName,
+    p_email: email,
+    p_department_slug: departmentSlug,
+    p_role: role,
+    p_title: title,
+  });
+  if (error) return NextResponse.json({ error: error.message }, { status: 403 });
+
+  if (outcome === 'joined') {
+    return NextResponse.json({ outcome: 'joined', emailSent: false }, { status: 201 });
+  }
+
+  // New to BBOX: send the invitation email (needs the service key on the server).
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !serviceKey) {
     return NextResponse.json(
-      { error: 'fullName, email, and departmentSlug are required.' },
-      { status: 400 }
+      { outcome: 'invited', emailSent: false, warning: 'Saved, but no email was sent: the server has no service key.' },
+      { status: 201 },
     );
   }
+  const admin = createSupabaseAdmin(supabaseUrl, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const origin = new URL(request.url).origin;
+  const { error: inviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
+    data: { full_name: fullName },
+    redirectTo: `${origin}/auth/callback`,
+  });
 
-  const { data, error } = await (admin ?? supabase)
-    .from('department_join_requests')
-    .upsert(
+  if (inviteErr) {
+    return NextResponse.json(
       {
-        user_id: user.id,
-        full_name: fullName,
-        email,
-        department_slug: departmentSlug,
-        status: 'approved',
-        reviewed_by: user.id,
-        reviewed_at: new Date().toISOString(),
+        outcome: 'invited',
+        emailSent: false,
+        warning: `Saved. The email didn’t send (${inviteErr.message}). They can still sign in at ${origin}/login with this email and they’ll be let in.`,
       },
-      { onConflict: 'email,department_slug' }
-    )
-    .select()
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+      { status: 201 },
+    );
   }
+  return NextResponse.json({ outcome: 'invited', emailSent: true }, { status: 201 });
+}
 
-  let emailSent = false;
-  let tempPassword: string | null = null;
-  if (admin) {
-    tempPassword = `Bbox@${crypto.randomBytes(4).toString('hex')}`;
-    const origin = new URL(request.url).origin;
-    const { data: invited, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: {
-        full_name: fullName,
-        department_slug: departmentSlug,
-        must_change_password: true,
-      },
-      redirectTo: `${origin}/auth/callback`,
-    });
+/** Approve or decline a request. */
+export async function PATCH(request: Request) {
+  const supabase = createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (!inviteErr && invited?.user) {
-      emailSent = true;
-      await admin.auth.admin.updateUserById(invited.user.id, {
-        password: tempPassword,
-      });
-    } else {
-      // User may already exist; update password & send magic link
-      const { data: listData } = await admin.auth.admin.listUsers({ perPage: 200 });
-      const existing = listData?.users?.find((u) => u.email?.toLowerCase() === email);
-      if (existing) {
-        await admin.auth.admin.updateUserById(existing.id, {
-          password: tempPassword,
-          user_metadata: {
-            ...existing.user_metadata,
-            full_name: fullName,
-            department_slug: departmentSlug,
-            must_change_password: true,
-          },
-        });
-      } else {
-        tempPassword = null;
-      }
-    }
-  }
+  const body = await request.json().catch(() => null);
+  const id = String(body?.id ?? '');
+  const approve = body?.approve === true;
+  const role = ROLES.includes(body?.role) ? body.role : 'MEMBER';
+  if (!id) return NextResponse.json({ error: 'Which request?' }, { status: 400 });
 
-  return NextResponse.json({ invitation: data, emailSent, tempPassword }, { status: 201 });
+  const { data, error } = await supabase.rpc('review_join_request', {
+    p_request: id,
+    p_approve: approve,
+    p_role: role,
+  });
+  if (error) return NextResponse.json({ error: error.message }, { status: 403 });
+  return NextResponse.json({ outcome: data });
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Lock, Globe2, ShieldAlert, AlertTriangle, Users, Loader2 } from 'lucide-react';
-import { bboxStore } from '@/lib/store';
+import { bboxStore, DEMO_MODE } from '@/lib/store';
+import { liveGroups } from '@/lib/data/live-groups';
 import { Group } from '@/types';
 import { GroupPhotoInput } from '@/components/Groups/GroupPhotoInput';
 import { MemberPicker, PickedMember } from '@/components/Groups/MemberPicker';
@@ -9,11 +10,13 @@ interface CreateGroupModalProps {
   isOpen: boolean;
   onClose: () => void;
   onGroupCreated: (group: Group) => void;
+  /** Live mode: reload the workspace from the database. */
+  reloadLive?: () => Promise<void>;
 }
 
 const DESC_MAX = 200;
 
-export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGroupModalProps) {
+export function CreateGroupModal({ isOpen, onClose, onGroupCreated, reloadLive }: CreateGroupModalProps) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isPrivate, setIsPrivate] = useState(true);
@@ -45,7 +48,7 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
   const admins = 1 + members.filter((m) => m.role === 'admin').length;
   const total = 1 + members.length;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!name.trim()) {
@@ -53,6 +56,19 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
       return;
     }
     setBusy(true);
+    if (!DEMO_MODE) {
+      try {
+        const id = await liveGroups.create(bboxStore.normaliseGroupName(name), description, isPrivate, members);
+        await reloadLive?.();
+        const g = bboxStore.getGroupById(id);
+        if (g) onGroupCreated(g);
+        onClose();
+      } catch (err: any) {
+        setError(err?.message || 'Could not create the group.');
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const g = bboxStore.createGroup(name, description, isPrivate, { avatarUrl: photo, members });
       onGroupCreated(g);
@@ -113,6 +129,7 @@ export function CreateGroupModal({ isOpen, onClose, onGroupCreated }: CreateGrou
                   value={photo}
                   onChange={(v) => setPhoto(v || undefined)}
                   onError={setError}
+                  editable={DEMO_MODE}
                   size="lg"
                 />
                 <div className="flex-1 min-w-0">

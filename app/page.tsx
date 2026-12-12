@@ -5,6 +5,7 @@ import { bboxStore } from '@/lib/store';
 import { createClient } from '@/lib/supabase/client';
 import { BBoxRepository } from '@/lib/data/bbox-repository';
 import { loadLiveSnapshot } from '@/lib/data/live-snapshot';
+import JoinGate from '@/components/JoinGate';
 import { DEMO_MODE } from '@/lib/store';
 import { signOut } from '@/components/Header';
 import { useTopicRealtime } from '@/lib/realtime/useTopicRealtime';
@@ -154,6 +155,10 @@ export default function WorkspacePage() {
   }, []);
 
   // Load groups for current user role (HR isolation enforced!)
+  // Latest selection, so a background reload keeps you where you are.
+  const selectionRef = useRef({ group: selectedGroupId, topic: selectedTopicId });
+  selectionRef.current = { group: selectedGroupId, topic: selectedTopicId };
+
   const refreshWorkspace = () => {
     try {
       const user = bboxStore.getCurrentUser();
@@ -169,7 +174,7 @@ export default function WorkspacePage() {
       setNotifications(bboxStore.getNotifications());
 
       if (userGroups.length > 0) {
-        const activeGroup = userGroups.find((g) => g.id === selectedGroupId) || userGroups[0];
+        const activeGroup = userGroups.find((g) => g.id === selectionRef.current.group) || userGroups[0];
         setSelectedGroupId(activeGroup.id);
         loadTopicsForGroup(activeGroup.id);
       } else {
@@ -189,7 +194,7 @@ export default function WorkspacePage() {
       setTopics(groupTopics);
 
       if (groupTopics.length > 0) {
-        const activeTopic = groupTopics.find((t) => t.id === selectedTopicId) || groupTopics[0];
+        const activeTopic = groupTopics.find((t) => t.id === selectionRef.current.topic) || groupTopics[0];
         setSelectedTopicId(activeTopic.id);
         loadMessagesForTopic(activeTopic.id);
       } else {
@@ -217,9 +222,17 @@ export default function WorkspacePage() {
     { kind: 'ready' } | { kind: 'loading' } | { kind: 'not-set-up'; email: string } | { kind: 'error'; message: string }
   >(DEMO_MODE ? { kind: 'ready' } : { kind: 'loading' });
 
-  const loadLive = useCallback(async () => {
-    setLiveState({ kind: 'loading' });
+  const loadLive = useCallback(async (opts?: { quiet?: boolean }) => {
+    const quiet = !!opts?.quiet;
+    if (!quiet) setLiveState({ kind: 'loading' });
     const result = await loadLiveSnapshot(createClient());
+    if (quiet) {
+      // Background refresh after a change: keep the screen as it is on failure.
+      if (result.status !== 'ok') return;
+      bboxStore.hydrateLive(result.snapshot);
+      refreshWorkspace();
+      return;
+    }
     if (result.status === 'signed-out') {
       window.location.href = '/login';
       return;
@@ -629,23 +642,7 @@ export default function WorkspacePage() {
               <style>{`@keyframes loadbar{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
             </>
           )}
-          {liveState.kind === 'not-set-up' && (
-            <>
-              <h1 className="mt-5 text-lg font-extrabold tracking-tight text-ink">Your account isn’t set up yet</h1>
-              <p className="mt-2 text-[13.5px] text-ink-2 leading-relaxed">
-                You’re signed in as <span className="font-semibold text-ink">{liveState.email}</span>, but you haven’t been added to an
-                organisation on BBOX. Ask your CEO or head of department to add you, then try again.
-              </p>
-              <div className="mt-5 flex items-center justify-center gap-2">
-                <button onClick={() => loadLive()} className="btn-primary h-10 px-4 rounded-xl text-sm">
-                  Try again
-                </button>
-                <button onClick={() => signOut()} className="btn-secondary h-10 px-4 rounded-xl text-sm">
-                  Sign out
-                </button>
-              </div>
-            </>
-          )}
+          {liveState.kind === 'not-set-up' && <JoinGate email={liveState.email} onJoined={() => loadLive()} />}
           {liveState.kind === 'error' && (
             <>
               <h1 className="mt-5 text-lg font-extrabold tracking-tight text-ink">Couldn’t open your workspace</h1>
@@ -833,6 +830,7 @@ export default function WorkspacePage() {
           initialTab={groupInfoTab}
           currentUser={currentUser}
           onClose={closeGroupInfo}
+          reloadLive={DEMO_MODE ? undefined : () => loadLive({ quiet: true })}
           onChanged={() => {
             const next = bboxStore.getGroupsForCurrentUser();
             if (!next.some((g) => g.id === infoGroupId)) {
@@ -849,7 +847,9 @@ export default function WorkspacePage() {
       <CreateGroupModal
         isOpen={isCreateGroupOpen}
         onClose={() => setIsCreateGroupOpen(false)}
+        reloadLive={DEMO_MODE ? undefined : () => loadLive({ quiet: true })}
         onGroupCreated={(newGroup) => {
+          selectionRef.current = { group: newGroup.id, topic: null };
           refreshWorkspace();
           handleSelectGroup(newGroup.id);
           showToast(`Group "${newGroup.name.replace(/^#/, '')}" created`);
@@ -865,6 +865,11 @@ export default function WorkspacePage() {
           setTopics((prev) => (prev.some((t) => t.id === newTopic.id) ? prev : [newTopic, ...prev]));
           handleSelectTopic(newTopic.id);
           showToast('Topic created');
+          if (!DEMO_MODE) {
+            // Pick up the stored topic (and its first message) from the database.
+            selectionRef.current = { group: newTopic.group_id, topic: newTopic.id };
+            loadLive({ quiet: true });
+          }
         }}
       />
 
@@ -875,6 +880,7 @@ export default function WorkspacePage() {
         onProfilesChanged={() => refreshWorkspace()}
         onOpenTopic={openTopicAnywhere}
         onEditProfile={() => setIsEditProfileOpen(true)}
+        onWorkspaceChanged={DEMO_MODE ? undefined : () => loadLive({ quiet: true })}
       />
 
       <EditProfileModal

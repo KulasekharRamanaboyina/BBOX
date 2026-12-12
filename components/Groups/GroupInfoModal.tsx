@@ -14,7 +14,8 @@ import {
   Loader2,
   CalendarDays,
 } from 'lucide-react';
-import { bboxStore } from '@/lib/store';
+import { bboxStore, DEMO_MODE } from '@/lib/store';
+import { liveGroups } from '@/lib/data/live-groups';
 import { GroupMember, GroupRole, Profile } from '@/types';
 import { Avatar } from '@/components/ui/Avatar';
 import { toneFor } from '@/components/ui/GroupAvatar';
@@ -30,6 +31,8 @@ interface GroupInfoModalProps {
   onClose: () => void;
   /** Called after any change so the workspace can refresh. */
   onChanged: () => void;
+  /** Live mode: reload the workspace from the database. */
+  reloadLive?: () => Promise<void>;
 }
 
 const DESC_MAX = 200;
@@ -42,7 +45,7 @@ function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function GroupInfoModal({ groupId, initialTab = 'about', currentUser, onClose, onChanged }: GroupInfoModalProps) {
+export function GroupInfoModal({ groupId, initialTab = 'about', currentUser, onClose, onChanged, reloadLive }: GroupInfoModalProps) {
   const [version, setVersion] = useState(0);
   const group = useMemo(() => bboxStore.getGroupById(groupId), [groupId, version]); // eslint-disable-line react-hooks/exhaustive-deps
   const members = useMemo(() => bboxStore.getGroupMembers(groupId), [groupId, version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -72,20 +75,35 @@ export function GroupInfoModal({ groupId, initialTab = 'about', currentUser, onC
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // Changes show at once; in live mode they're also saved to the database,
+  // and if that fails the screen goes back to what's stored.
   const run = useCallback(
-    (fn: () => void, okText?: string) => {
+    (fn: () => void, okText?: string, save?: () => Promise<unknown>) => {
       try {
         fn();
         setVersion((v) => v + 1);
         onChanged();
         setBanner(okText ? { tone: 'ok', text: okText } : null);
-        return true;
       } catch (e: any) {
         setBanner({ tone: 'danger', text: e?.message || 'Something went wrong.' });
         return false;
       }
+      if (!DEMO_MODE && save) {
+        const settle = async () => {
+          await reloadLive?.();
+          setVersion((v) => v + 1);
+          onChanged();
+        };
+        save()
+          .then(settle)
+          .catch(async (e: any) => {
+            setBanner({ tone: 'danger', text: `Not saved: ${e?.message || 'something went wrong.'}` });
+            await settle();
+          });
+      }
+      return true;
     },
-    [onChanged]
+    [onChanged, reloadLive]
   );
 
   if (!group) return null;
@@ -105,7 +123,7 @@ export function GroupInfoModal({ groupId, initialTab = 'about', currentUser, onC
       setName(saved.name.replace(/^#/, ''));
       setDescription(saved.description || '');
       setIsPrivate(saved.is_private);
-    }, 'Group details saved.');
+    }, 'Group details saved.', () => liveGroups.update(groupId, { name: bboxStore.normaliseGroupName(name), description, is_private: isPrivate }));
     setSaving(false);
   };
 
@@ -139,7 +157,7 @@ export function GroupInfoModal({ groupId, initialTab = 'about', currentUser, onC
               isPrivate={group.is_private}
               toneIndex={toneIndex}
               value={group.avatar_url}
-              editable={canManage}
+              editable={canManage && DEMO_MODE}
               onChange={(v) => run(() => bboxStore.updateGroup(groupId, { avatar_url: v }), v ? 'Group photo updated.' : 'Group photo removed.')}
               onError={(t) => setBanner({ tone: 'danger', text: t })}
             />
@@ -388,7 +406,7 @@ function MembersTab({
   adminCount: number;
   canManage: boolean;
   currentUser: Profile;
-  run: (fn: () => void, okText?: string) => boolean;
+  run: (fn: () => void, okText?: string, save?: () => Promise<unknown>) => boolean;
 }) {
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
@@ -428,7 +446,7 @@ function MembersTab({
           <PeopleSearch
             autoFocus
             candidates={candidates}
-            onPick={(p) => run(() => bboxStore.addGroupMembers(groupId, [p.id]), `${p.full_name} added to the group.`)}
+            onPick={(p) => run(() => bboxStore.addGroupMembers(groupId, [p.id]), `${p.full_name} added to the group.`, () => liveGroups.addMembers(groupId, [p.id]))}
           />
         </div>
       )}
@@ -461,7 +479,8 @@ function MembersTab({
                       onChange={(r: GroupRole) =>
                         run(
                           () => bboxStore.setGroupMemberRole(groupId, p.id, r),
-                          r === 'admin' ? `${p.full_name} is now an admin.` : `${p.full_name} is now a member.`
+                          r === 'admin' ? `${p.full_name} is now an admin.` : `${p.full_name} is now a member.`,
+                          () => liveGroups.setRole(groupId, p.id, r)
                         )
                       }
                     />
@@ -493,7 +512,7 @@ function MembersTab({
                   </button>
                   <button
                     onClick={() => {
-                      if (run(() => bboxStore.removeGroupMember(groupId, p.id), `${p.full_name} removed from the group.`)) setConfirmRemove(null);
+                      if (run(() => bboxStore.removeGroupMember(groupId, p.id), `${p.full_name} removed from the group.`, () => liveGroups.remove(groupId, p.id))) setConfirmRemove(null);
                     }}
                     className="h-8 px-3 rounded-lg bg-danger text-white font-semibold hover:bg-[#9E1515]"
                   >
