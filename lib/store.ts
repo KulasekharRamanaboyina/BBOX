@@ -17,6 +17,7 @@ import {
   NotificationItem,
   RetentionPolicy,
   Organisation,
+  GroupMembership,
   OrgRole,
 } from '@/types';
 import {
@@ -38,29 +39,110 @@ import {
 } from './seed-data';
 import { BBOX_GOVERNANCE } from './permissions';
 
+/** Demo mode runs entirely on the built-in example data. Live mode starts empty and is filled from Supabase. */
+export const DEMO_MODE = process.env.NEXT_PUBLIC_BYPASS_AUTH === 'true';
+const seed = <T,>(list: T[]): T[] => (DEMO_MODE ? [...list] : []);
+
+const BLANK_ORGANISATION: Organisation = {
+  id: '',
+  name: '',
+  slug: '',
+  domain: '',
+  hq_location: '',
+  created_at: new Date(0).toISOString(),
+} as Organisation;
+
+/** Shown only for the moment before the signed-in person's profile has loaded. */
+const PLACEHOLDER_USER: Profile = {
+  id: '',
+  email: '',
+  full_name: '',
+  display_name: '',
+  phone: '',
+  designation: '',
+  city: '',
+  availability_status: 'available',
+  role: 'MEMBER',
+  created_at: new Date(0).toISOString(),
+  updated_at: new Date(0).toISOString(),
+};
+
 /**
  * BBOX Core Governance Store
  * Enforces PostgreSQL RLS logic, HR boundary confinement, and CEO approval constraints
  */
 export class BBoxDataStore {
-  private profiles: Profile[] = [...SEED_PROFILES];
-  private groups: Group[] = [...SEED_GROUPS];
-  private groupMemberships = [...SEED_GROUP_MEMBERSHIPS];
-  private topics: Topic[] = [...SEED_TOPICS];
-  private messages: Message[] = [...SEED_MESSAGES];
-  private attachments: Attachment[] = [...SEED_ATTACHMENTS];
-  private attachmentVersions: AttachmentVersion[] = [...SEED_ATTACHMENT_VERSIONS];
-  private approvals: ApprovalRequest[] = [...SEED_APPROVALS];
-  private decisions: Decision[] = [...SEED_DECISIONS];
-  private tasks: TaskItem[] = [...SEED_TASKS];
-  private organisation: Organisation = { ...SEED_ORGANISATION };
-  private notifications: NotificationItem[] = [...SEED_NOTIFICATIONS];
-  private lifecycleRequests: EmployeeLifecycleRequest[] = [...SEED_LIFECYCLE_REQUESTS];
-  private auditEvents: AuditEvent[] = [...SEED_AUDIT_EVENTS];
-  private retentionPolicies: RetentionPolicy[] = SEED_RETENTION_POLICIES.map((p) => ({ ...p }));
+  private profiles: Profile[] = seed(SEED_PROFILES);
+  private groups: Group[] = seed(SEED_GROUPS);
+  private groupMemberships: GroupMembership[] = seed(SEED_GROUP_MEMBERSHIPS);
+  private topics: Topic[] = seed(SEED_TOPICS);
+  private messages: Message[] = seed(SEED_MESSAGES);
+  private attachments: Attachment[] = seed(SEED_ATTACHMENTS);
+  private attachmentVersions: AttachmentVersion[] = seed(SEED_ATTACHMENT_VERSIONS);
+  private approvals: ApprovalRequest[] = seed(SEED_APPROVALS);
+  private decisions: Decision[] = seed(SEED_DECISIONS);
+  private tasks: TaskItem[] = seed(SEED_TASKS);
+  private organisation: Organisation = DEMO_MODE ? { ...SEED_ORGANISATION } : { ...BLANK_ORGANISATION };
+  private notifications: NotificationItem[] = seed(SEED_NOTIFICATIONS);
+  private lifecycleRequests: EmployeeLifecycleRequest[] = seed(SEED_LIFECYCLE_REQUESTS);
+  private auditEvents: AuditEvent[] = seed(SEED_AUDIT_EVENTS);
+  private retentionPolicies: RetentionPolicy[] = DEMO_MODE ? SEED_RETENTION_POLICIES.map((p) => ({ ...p })) : [];
 
-  // Active authenticated user for simulation & demo verification
-  private currentUserId: string = 'a1111111-1111-1111-1111-111111111111'; // Default: Rajesh Singhania (CEO)
+  // Demo: Rajesh Singhania (CEO). Live: set to the signed-in person by hydrateLive().
+  private currentUserId: string = DEMO_MODE ? 'a1111111-1111-1111-1111-111111111111' : '';
+
+  /** Replace everything with what Supabase returned for the signed-in person. */
+  public hydrateLive(snap: {
+    currentUserId: string;
+    organisation: Organisation;
+    profiles: Profile[];
+    groups: Group[];
+    groupMemberships: GroupMembership[];
+    topics: Topic[];
+    messages: Message[];
+    attachments: Attachment[];
+    attachmentVersions: AttachmentVersion[];
+    tasks: TaskItem[];
+    approvals: ApprovalRequest[];
+    decisions: Decision[];
+    notifications: NotificationItem[];
+    lifecycleRequests: EmployeeLifecycleRequest[];
+    auditEvents: AuditEvent[];
+    retentionPolicies: RetentionPolicy[];
+  }): void {
+    this.currentUserId = snap.currentUserId;
+    this.organisation = { ...snap.organisation };
+    this.profiles = snap.profiles;
+    this.groups = snap.groups;
+    this.groupMemberships = snap.groupMemberships;
+    this.topics = snap.topics;
+    this.messages = snap.messages;
+    this.attachments = snap.attachments;
+    this.attachmentVersions = snap.attachmentVersions;
+    this.tasks = snap.tasks;
+    this.approvals = snap.approvals;
+    this.decisions = snap.decisions;
+    this.notifications = snap.notifications;
+    this.lifecycleRequests = snap.lifecycleRequests;
+    this.auditEvents = snap.auditEvents;
+    this.retentionPolicies = snap.retentionPolicies;
+  }
+
+  /** Add a message that was saved to (or arrived from) Supabase, and refresh its topic's summary. */
+  public ingestMessage(message: Message): void {
+    if (!this.messages.some((m) => m.id === message.id)) this.messages.push(message);
+    (message.attachments || []).forEach((a) => {
+      if (!this.attachments.some((x) => x.id === a.id)) this.attachments.push(a);
+    });
+    const topic = this.topics.find((t) => t.id === message.topic_id);
+    if (!topic) return;
+    const live = this.messages.filter((m) => m.topic_id === topic.id && !m.is_deleted);
+    topic.message_count = live.length;
+    topic.latest_message = message.content || (message.message_type === 'voice' ? '🎙 Voice note' : '📎 Attachment');
+    topic.latest_message_at = message.created_at;
+    topic.last_activity_at = message.created_at;
+    topic.attachment_count = this.attachments.filter((a) => a.topic_id === topic.id).length;
+  }
 
   // ------------------------------------------------------------------
   // Authentication & Role Simulation
@@ -68,7 +150,7 @@ export class BBoxDataStore {
   public getCurrentUser(): Profile {
     const user = this.profiles.find((p) => p.id === this.currentUserId);
     if (!user) {
-      return this.profiles[0];
+      return DEMO_MODE && this.profiles[0] ? this.profiles[0] : PLACEHOLDER_USER;
     }
     return user;
   }
@@ -238,7 +320,7 @@ export class BBoxDataStore {
     const now = new Date().toISOString();
     const newGroup: Group = {
       id: `g_${Date.now()}`,
-      organisation_id: SEED_ORGANISATION.id,
+      organisation_id: this.organisation.id,
       name: formatted,
       slug: formatted.replace(/^#/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
       description: description.trim(),
@@ -438,7 +520,7 @@ export class BBoxDataStore {
 
     const newTopic: Topic = {
       id: `t_${Date.now()}`,
-      organisation_id: SEED_ORGANISATION.id,
+      organisation_id: this.organisation.id,
       group_id: groupId,
       created_by: user.id,
       title,
@@ -703,7 +785,7 @@ export class BBoxDataStore {
 
     const newRequest: EmployeeLifecycleRequest = {
       id: `lcr_${Date.now()}`,
-      organisation_id: SEED_ORGANISATION.id,
+      organisation_id: this.organisation.id,
       target_user_id: targetUserId,
       requested_by: user.id,
       request_type: 'offboard',
@@ -1312,10 +1394,11 @@ export class BBoxDataStore {
     resourceId: string,
     metadata: Record<string, unknown>
   ): void {
+    if (!DEMO_MODE) return;
     const user = this.getCurrentUser();
     this.auditEvents.unshift({
       id: `aud_${Date.now()}_${Math.random().toString(36).substring(7)}`,
-      organisation_id: SEED_ORGANISATION.id,
+      organisation_id: this.organisation.id,
       actor_id: user.id,
       action,
       resource_type: resourceType,

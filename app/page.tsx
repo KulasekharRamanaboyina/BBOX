@@ -4,6 +4,9 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { bboxStore } from '@/lib/store';
 import { createClient } from '@/lib/supabase/client';
 import { BBoxRepository } from '@/lib/data/bbox-repository';
+import { loadLiveSnapshot } from '@/lib/data/live-snapshot';
+import { DEMO_MODE } from '@/lib/store';
+import { signOut } from '@/components/Header';
 import { useTopicRealtime } from '@/lib/realtime/useTopicRealtime';
 import { Header } from '@/components/Header';
 import { LeftRail } from '@/components/LeftRail';
@@ -117,7 +120,7 @@ export default function WorkspacePage() {
         ...(raw as unknown as Message),
         sender: (raw.sender as Message['sender']) ?? senderProfile,
       };
-      console.log('[RT_DIAG] D/E: page onNewMessage', { id: incoming.id, topicId: incoming.topic_id });
+      bboxStore.ingestMessage(incoming);
       setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
     },
     onReconnect: async () => {
@@ -209,39 +212,47 @@ export default function WorkspacePage() {
     }
   };
 
-  useEffect(() => {
-    refreshWorkspace();
+  // Live: nothing is shown until the signed-in person's own data has loaded from Supabase.
+  const [liveState, setLiveState] = useState<
+    { kind: 'ready' } | { kind: 'loading' } | { kind: 'not-set-up'; email: string } | { kind: 'error'; message: string }
+  >(DEMO_MODE ? { kind: 'ready' } : { kind: 'loading' });
 
-    // Hydrate from authenticated Supabase session & BBoxRepository when signed in
-    const supabase = createClient();
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return;
-      const repo = new BBoxRepository(supabase);
-      try {
-        const authGroups = await repo.listAuthorizedGroups();
-        if (authGroups.length > 0) {
-          setGroups(authGroups as Group[]);
-          setSelectedGroupId(authGroups[0].id);
-          const authTopics = await repo.listTopicsByGroup(authGroups[0].id);
-          setTopics(authTopics as Topic[]);
-          if (authTopics.length > 0) {
-            const urlTopicId =
-              typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('topic') : null;
-            const restored = urlTopicId
-              ? authTopics.find((t) => t.id === urlTopicId) ?? authTopics[0]
-              : authTopics[0];
-            setSelectedTopicId(restored.id);
-            if (urlTopicId && restored.id === urlTopicId) {
-              setMobileTab('right');
-            }
-            const authMsgs = await repo.listMessagesByTopic(restored.id);
-            setMessages(authMsgs as Message[]);
+  const loadLive = useCallback(async () => {
+    setLiveState({ kind: 'loading' });
+    const result = await loadLiveSnapshot(createClient());
+    if (result.status === 'signed-out') {
+      window.location.href = '/login';
+      return;
+    }
+    if (result.status === 'not-set-up') return setLiveState({ kind: 'not-set-up', email: result.email });
+    if (result.status === 'error') return setLiveState({ kind: 'error', message: result.message });
+    bboxStore.hydrateLive(result.snapshot);
+    refreshWorkspace();
+    setLiveState({ kind: 'ready' });
+
+    // A shared link like ?topic=<id> opens that topic.
+    const urlTopicId = new URLSearchParams(window.location.search).get('topic');
+    if (urlTopicId) {
+      for (const g of bboxStore.getGroupsForCurrentUser()) {
+        try {
+          const list = bboxStore.getTopicsForGroup(g.id);
+          if (list.some((t) => t.id === urlTopicId)) {
+            setSelectedGroupId(g.id);
+            setTopics(list);
+            setSelectedTopicId(urlTopicId);
+            loadMessagesForTopic(urlTopicId);
+            setMobileTab('right');
+            break;
           }
-        }
-      } catch (err) {
-        console.error('Supabase workspace sync error:', err);
+        } catch {}
       }
-    });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (DEMO_MODE) refreshWorkspace();
+    else loadLive();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -382,7 +393,6 @@ export default function WorkspacePage() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      console.log('[RT_DIAG] A: handleSendMessage', { hasUser: !!user, selectedTopicId });
       if (user) {
         const repo = new BBoxRepository(supabase);
         const saved = await repo.sendMessage({
@@ -392,8 +402,9 @@ export default function WorkspacePage() {
           messageType: type,
           replyToId: replyToId ?? null,
         });
-        console.log('[RT_DIAG] A: DB inserted', { id: saved.id, topicId: saved.topic_id });
+        bboxStore.ingestMessage({ ...(saved as Message), sender: (saved as Message).sender || currentUser });
         setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved as Message]));
+        if (selectedGroupId && !activeSmartView) setTopics(bboxStore.getTopicsForGroup(selectedGroupId));
         return true;
       }
 
@@ -444,7 +455,9 @@ export default function WorkspacePage() {
           replyToId: replyToId ?? null,
           files: uploaded,
         });
+        bboxStore.ingestMessage({ ...(saved as Message), sender: (saved as Message).sender || currentUser });
         setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved as Message]));
+        if (selectedGroupId && !activeSmartView) setTopics(bboxStore.getTopicsForGroup(selectedGroupId));
         return { ok: true };
       }
 
@@ -599,6 +612,58 @@ export default function WorkspacePage() {
   };
 
   const smartPanel = renderSmartView();
+
+
+  if (liveState.kind !== 'ready') {
+    return (
+      <div className="h-[100dvh] flex items-center justify-center bg-canvas p-6">
+        <div className="w-full max-w-sm text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/5m-collective-logo.png" alt="5M Collective" className="w-14 h-14 mx-auto rounded-2xl bg-white ring-1 ring-line shadow-card object-contain p-2" />
+          {liveState.kind === 'loading' && (
+            <>
+              <p className="mt-5 text-[15px] font-bold text-ink">Opening your workspace…</p>
+              <div className="mt-4 mx-auto w-40 h-1 rounded-full bg-line overflow-hidden">
+                <div className="h-full w-1/3 rounded-full bg-gold animate-[loadbar_1.1s_ease-in-out_infinite]" />
+              </div>
+              <style>{`@keyframes loadbar{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}`}</style>
+            </>
+          )}
+          {liveState.kind === 'not-set-up' && (
+            <>
+              <h1 className="mt-5 text-lg font-extrabold tracking-tight text-ink">Your account isn’t set up yet</h1>
+              <p className="mt-2 text-[13.5px] text-ink-2 leading-relaxed">
+                You’re signed in as <span className="font-semibold text-ink">{liveState.email}</span>, but you haven’t been added to an
+                organisation on BBOX. Ask your CEO or head of department to add you, then try again.
+              </p>
+              <div className="mt-5 flex items-center justify-center gap-2">
+                <button onClick={() => loadLive()} className="btn-primary h-10 px-4 rounded-xl text-sm">
+                  Try again
+                </button>
+                <button onClick={() => signOut()} className="btn-secondary h-10 px-4 rounded-xl text-sm">
+                  Sign out
+                </button>
+              </div>
+            </>
+          )}
+          {liveState.kind === 'error' && (
+            <>
+              <h1 className="mt-5 text-lg font-extrabold tracking-tight text-ink">Couldn’t open your workspace</h1>
+              <p className="mt-2 text-[13.5px] text-ink-2">{liveState.message}</p>
+              <div className="mt-5 flex items-center justify-center gap-2">
+                <button onClick={() => loadLive()} className="btn-primary h-10 px-4 rounded-xl text-sm">
+                  Try again
+                </button>
+                <button onClick={() => signOut()} className="btn-secondary h-10 px-4 rounded-xl text-sm">
+                  Sign out
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <PresenceProvider currentUser={currentUser} profiles={profiles}>
