@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import {
   ShieldCheck,
@@ -32,6 +32,22 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Explain why a sign-in link sent the person back here, instead of silently showing the form again.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const why = q.get('error');
+    if (!why) return;
+    const detail = q.get('error_description') || '';
+    setError(
+      /expired|invalid/i.test(detail)
+        ? 'That sign-in link has expired or was already used. Request a new one below.'
+        : detail
+        ? `Sign-in didn't complete: ${detail}`
+        : 'Sign-in didn’t complete. Open the newest link in the same browser you requested it from, or request a new one.'
+    );
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -15,6 +15,15 @@ export async function updateSession(request: NextRequest) {
     return response;
   }
 
+  // A sign-in link that landed on any other page (e.g. the Site URL root) still carries its code:
+  // hand it to the callback that turns it into a session.
+  const code = request.nextUrl.searchParams.get('code');
+  if (code && !request.nextUrl.pathname.startsWith('/auth/') && !request.nextUrl.pathname.startsWith('/api/')) {
+    const cb = request.nextUrl.clone();
+    cb.pathname = '/auth/callback';
+    return NextResponse.redirect(cb);
+  }
+
   if (!supabaseUrl || !supabaseAnonKey || supabaseUrl.includes('mock-bbox')) {
     const isAuthRoute = request.nextUrl.pathname.startsWith('/login');
     if (!isAuthRoute && !request.nextUrl.pathname.startsWith('/api')) {
@@ -57,8 +66,10 @@ export async function updateSession(request: NextRequest) {
 
   const isAuthRoute = request.nextUrl.pathname.startsWith('/login');
   const isApiRoute = request.nextUrl.pathname.startsWith('/api');
+  // /auth/callback must be reachable while signed out: it's where the sign-in link creates the session.
+  const isAuthCallback = request.nextUrl.pathname.startsWith('/auth/');
 
-  if (!user && !isAuthRoute && !isApiRoute) {
+  if (!user && !isAuthRoute && !isApiRoute && !isAuthCallback) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
     return NextResponse.redirect(loginUrl);
