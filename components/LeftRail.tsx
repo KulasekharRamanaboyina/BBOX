@@ -17,12 +17,14 @@ import {
   PanelLeftOpen,
   ChevronDown,
   Search,
+  LogOut,
 } from 'lucide-react';
 import { Group, Profile } from '@/types';
 import { Avatar } from './ui/Avatar';
 import { GroupAvatar } from './ui/GroupAvatar';
 import { bboxStore } from '@/lib/store';
 import { useSelfStatusLabel } from './Presence/StatusDialog';
+import { signOut } from './Header';
 
 interface LeftRailProps {
   groups: Group[];
@@ -156,6 +158,7 @@ export function LeftRail({
   groupStats = {},
 }: LeftRailProps) {
   const statusLabel = useSelfStatusLabel();
+  const [signingOut, setSigningOut] = useState(false);
   const [groupsFolded, setGroupsFolded] = useState(false);
   const [groupQuery, setGroupQuery] = useState('');
   useEffect(() => {
@@ -429,12 +432,16 @@ export function LeftRail({
         </nav>
 
         {/* Profile card: opens "Set your status" */}
-        <div className={`relative shrink-0 border-t border-white/[0.07] ${collapsed ? 'p-3 flex justify-center' : 'p-3'}`}>
+        <div
+          className={`relative shrink-0 border-t border-white/[0.07] ${
+            collapsed ? 'p-3 flex flex-col items-center gap-1.5' : 'p-3 flex items-center gap-1'
+          }`}
+        >
           <button
             onClick={onOpenProfile}
             title={collapsed ? `${currentUser.full_name} · ${statusLabel?.label ?? ''}` : 'Set your status'}
             aria-label={`${currentUser.full_name}, ${statusLabel ? `${statusLabel.label}, ${statusLabel.detail}` : ''}. Set status`}
-            className={`flex items-center rounded-xl transition hover:bg-white/[0.06] ${collapsed ? 'p-1' : 'w-full gap-3 p-2 text-left'}`}
+            className={`flex items-center rounded-xl transition hover:bg-white/[0.06] ${collapsed ? 'p-1' : 'min-w-0 flex-1 gap-3 p-2 text-left'}`}
           >
             <Avatar
               name={currentUser.full_name}
@@ -463,6 +470,22 @@ export function LeftRail({
               <span className="text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded-md bg-gold/15 text-gold ring-1 ring-gold/25">
                 {currentUser.role}
               </span>
+            )}
+          </button>
+          <button
+            onClick={() => {
+              setSigningOut(true);
+              signOut();
+            }}
+            disabled={signingOut}
+            title="Sign out"
+            aria-label="Sign out"
+            className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.08] transition disabled:opacity-40"
+          >
+            {signingOut ? (
+              <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+            ) : (
+              <LogOut className="w-[18px] h-[18px]" />
             )}
           </button>
         </div>
