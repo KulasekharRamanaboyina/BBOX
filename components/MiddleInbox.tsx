@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Plus, Mic, Paperclip, Hash, X, MessagesSquare } from 'lucide-react';
+import { Search, Plus, Mic, Paperclip, X, MessagesSquare } from 'lucide-react';
 import { Topic, Group, Profile } from '@/types';
 import { bboxStore } from '@/lib/store';
 import { GroupAvatar } from './ui/GroupAvatar';
@@ -27,7 +27,7 @@ export const STATUS_META: Record<string, { label: string; dot: string; chip: str
 const FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'open', label: 'Open' },
-  { key: 'pending_approval', label: 'Awaiting approval' },
+  { key: 'pending_approval', label: 'Awaiting' },
   { key: 'resolved', label: 'Resolved' },
 ];
 
@@ -99,38 +99,38 @@ export function MiddleInbox({
   const title = heading || (selectedGroup ? selectedGroup.name.replace(/^#/, '') : 'All topics');
 
   return (
-    <section className="w-full bg-[#FAFBFD] border-r border-line flex flex-col h-full overflow-hidden">
+    <section className="w-full bg-[#F8F9FB] border-r border-line flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="px-4 pt-5 pb-3.5 border-b border-line/80 space-y-3.5 bg-white/60">
-        <div className="flex items-start justify-between gap-3">
+      <div className="px-4 pt-4 shrink-0">
+        <div className="flex items-center justify-between gap-2 min-h-[44px]">
           {!heading && selectedGroup ? (
             <GroupHeader group={selectedGroup} onOpen={onOpenGroupInfo} />
           ) : (
             <div className="min-w-0">
-              <h2 className="flex items-center gap-1.5 text-[17px] font-extrabold tracking-tight text-ink truncate">
-                <span className="truncate">{title}</span>
-              </h2>
-              <p className="text-xs text-ink-3 mt-0.5 truncate">{`${topics.length} ${topics.length === 1 ? 'topic' : 'topics'}`}</p>
+              <h2 className="text-[17px] font-extrabold tracking-tight text-ink truncate">{title}</h2>
+              <p className="text-xs text-ink-3 truncate">{`${topics.length} ${topics.length === 1 ? 'topic' : 'topics'}`}</p>
             </div>
           )}
           <button
             onClick={onOpenCreateTopic}
-            className="btn-primary h-9 px-3.5 text-sm shrink-0"
+            title="New topic"
+            aria-label="New topic"
+            className="shrink-0 h-9 pl-2.5 pr-3 rounded-xl bg-midnight-800 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 hover:bg-midnight-950 transition shadow-[0_1px_2px_rgba(7,26,51,0.2)]"
           >
             <Plus className="w-4 h-4" />
-            <span>New topic</span>
+            New
           </button>
         </div>
 
-        <div className="relative">
+        <div className="relative mt-3">
           <Search className="w-4 h-4 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             aria-label="Filter topics"
-            placeholder="Filter topics"
+            placeholder="Search topics"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-10 bg-white border border-line rounded-xl pl-9 pr-8 text-base md:text-sm text-ink placeholder:text-ink-3 shadow-[0_1px_2px_rgba(11,28,48,0.04)] focus:outline-none focus:border-navy/40 focus:ring-4 focus:ring-navy/[0.06] transition [&::-webkit-search-cancel-button]:hidden"
+            className="w-full h-9 bg-white border border-line/80 rounded-xl pl-9 pr-8 text-base md:text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:bg-white focus:border-line-strong focus:ring-4 focus:ring-navy/[0.05] transition [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery && (
             <button
@@ -143,7 +143,8 @@ export function MiddleInbox({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none -mx-1 px-1" role="tablist">
+        {/* Status tabs */}
+        <div className="mt-2 flex items-center gap-4 border-b border-line overflow-x-auto scrollbar-none" role="tablist">
           {FILTERS.map(({ key, label }) => {
             const active = statusFilter === key;
             const n = counts[key] || 0;
@@ -153,14 +154,13 @@ export function MiddleInbox({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setStatusFilter(key)}
-                className={`h-7 px-2.5 rounded-full text-xs font-medium whitespace-nowrap transition flex items-center gap-1.5 border ${
-                  active
-                    ? 'bg-midnight text-white border-midnight shadow-[0_2px_8px_-2px_rgba(7,26,51,0.5)]'
-                    : 'bg-white text-ink-2 border-line hover:border-line-strong hover:text-ink'
+                className={`relative h-9 text-[13px] whitespace-nowrap transition flex items-center gap-1 ${
+                  active ? 'text-ink font-semibold' : 'text-ink-3 hover:text-ink-2'
                 }`}
               >
                 {label}
-                <span className={`tabular text-[11px] ${active ? 'text-gold' : 'text-ink-3'}`}>{n}</span>
+                {n > 0 && <span className={`tabular text-[11px] ${active ? 'text-gold-text' : 'text-ink-3/80'}`}>{n}</span>}
+                {active && <span className="absolute left-0 right-0 -bottom-px h-[2px] rounded-full bg-midnight-800" />}
               </button>
             );
           })}
@@ -168,11 +168,11 @@ export function MiddleInbox({
       </div>
 
       {/* List */}
-      <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+      <div className="flex-1 overflow-y-auto px-2.5 py-2.5">
         {filteredTopics.length === 0 ? (
           <div className="px-6 py-14 text-center flex flex-col items-center">
-            <div className="w-14 h-14 rounded-2xl bg-white border border-line shadow-soft text-navy flex items-center justify-center mb-4">
-              <MessagesSquare className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-2xl bg-canvas text-ink-3 flex items-center justify-center mb-3">
+              <MessagesSquare className="w-5 h-5" />
             </div>
             <p className="text-sm font-semibold text-ink">
               {topics.length === 0 ? 'No topics yet' : 'Nothing matches'}
@@ -180,13 +180,10 @@ export function MiddleInbox({
             <p className="text-[13px] text-ink-3 mt-1 max-w-[240px]">
               {topics.length === 0
                 ? 'Start the first topic to get the conversation going.'
-                : 'Try a different word or switch the filter back to All.'}
+                : 'Try a different word or switch back to All.'}
             </p>
             {topics.length === 0 ? (
-              <button
-                onClick={onOpenCreateTopic}
-                className="mt-4 btn-primary h-9 px-4 text-sm"
-              >
+              <button onClick={onOpenCreateTopic} className="mt-4 btn-primary h-9 px-4 text-sm">
                 Start a topic
               </button>
             ) : (
@@ -202,114 +199,101 @@ export function MiddleInbox({
             )}
           </div>
         ) : (
-          filteredTopics.map((topic) => {
-            const isSelected = selectedTopicId === topic.id;
-            const status = STATUS_META[topic.status] || STATUS_META.open;
-            const when = topic.last_activity_at || topic.latest_message_at || topic.created_at;
-            return (
-              <button
-                key={topic.id}
-                onClick={() => onSelectTopic(topic.id)}
-                aria-current={isSelected ? 'true' : undefined}
-                className={`w-full text-left px-3.5 py-3.5 rounded-2xl transition-all duration-150 relative block border ${
-                  isSelected
-                    ? 'bg-white border-line shadow-lift'
-                    : 'bg-transparent border-transparent hover:bg-white hover:border-line/70 hover:shadow-soft'
-                }`}
-              >
-                {isSelected && <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-r-full bg-gradient-to-b from-[#F2C46E] to-gold" />}
-
-                <div className="flex items-start gap-2">
-                  <h3
-                    className={`flex-1 text-sm leading-snug line-clamp-2 text-ink ${
-                      topic.unread ? 'font-bold' : 'font-semibold'
+          <ul className="space-y-1">
+            {filteredTopics.map((topic) => {
+              const isSelected = selectedTopicId === topic.id;
+              const status = STATUS_META[topic.status] || STATUS_META.open;
+              const when = topic.last_activity_at || topic.latest_message_at || topic.created_at;
+              const files = topic.attachment_count || 0;
+              return (
+                <li key={topic.id}>
+                  <button
+                    onClick={() => onSelectTopic(topic.id)}
+                    aria-current={isSelected ? 'true' : undefined}
+                    className={`w-full text-left px-3.5 py-3 rounded-2xl transition relative block ${
+                      isSelected
+                        ? 'bg-white shadow-[0_1px_2px_rgba(11,28,48,0.05),0_6px_16px_-8px_rgba(11,28,48,0.14)] ring-1 ring-line'
+                        : 'hover:bg-white/70'
                     }`}
                   >
-                    <Highlight text={topic.title} query={searchQuery} />
-                  </h3>
-                  <span className="text-[11px] text-ink-3 whitespace-nowrap pt-0.5">{shortTime(when)}</span>
-                </div>
+                    {isSelected && <span className="absolute left-0 top-4 bottom-4 w-[3px] rounded-r-full bg-gradient-to-b from-[#F2C46E] to-gold" />}
 
-                {topic.latest_message && (
-                  <p className="text-[13px] text-ink-2 line-clamp-2 leading-relaxed mt-1">
-                    {topic.latest_message}
-                  </p>
-                )}
+                    <div className="flex items-baseline gap-2">
+                      <h3 className={`flex-1 min-w-0 text-[13.5px] leading-snug line-clamp-2 text-ink ${topic.unread ? 'font-bold' : 'font-semibold'}`}>
+                        <Highlight text={topic.title} query={searchQuery} />
+                      </h3>
+                      <span className={`text-[11px] whitespace-nowrap tabular ${topic.unread ? 'text-gold-text font-semibold' : 'text-ink-3'}`}>{shortTime(when)}</span>
+                    </div>
 
-                <div className="flex items-center gap-2 mt-2 text-[11px] text-ink-3">
-                  <span className={`inline-flex items-center gap-1.5 px-2 h-5 rounded-full font-medium ${status.chip}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
-                    {status.label}
-                  </span>
-                  {topic.priority === 'urgent' && (
-                    <span className="px-2 h-5 leading-5 rounded-full font-semibold bg-danger-50 text-danger">
-                      Urgent
-                    </span>
-                  )}
-                  {topic.priority === 'high' && (
-                    <span className="px-2 h-5 leading-5 rounded-full font-semibold bg-gold-50 text-gold-text">
-                      High
-                    </span>
-                  )}
-                  <span className="flex-1" />
-                  {topic.has_voice && (
-                    <span className="inline-flex items-center" title="Has voice notes">
-                      <Mic className="w-3.5 h-3.5" />
-                    </span>
-                  )}
-                  {(topic.attachment_count || 0) > 0 && (
-                    <span className="inline-flex items-center gap-0.5" title={`${topic.attachment_count} files`}>
-                      <Paperclip className="w-3.5 h-3.5" />
-                      {topic.attachment_count}
-                    </span>
-                  )}
-                  {topic.unread && <span className="w-2 h-2 rounded-full bg-gold" aria-label="Unread" />}
-                </div>
-              </button>
-            );
-          })
+                    {topic.latest_message && (
+                      <p className="text-[12.5px] text-ink-3 line-clamp-1 mt-0.5">{topic.latest_message}</p>
+                    )}
+
+                    <div className="flex items-center gap-2.5 mt-1.5 text-[11px] text-ink-3">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-ink-2">
+                        <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
+                        {status.label}
+                      </span>
+                      {(topic.priority === 'urgent' || topic.priority === 'high') && (
+                        <span className={`font-semibold ${topic.priority === 'urgent' ? 'text-danger' : 'text-gold-text'}`}>
+                          {topic.priority === 'urgent' ? 'Urgent' : 'High'}
+                        </span>
+                      )}
+                      <span className="flex-1" />
+                      {topic.has_voice && <Mic className="w-3.5 h-3.5" aria-label="Has voice notes" />}
+                      {files > 0 && (
+                        <span className="inline-flex items-center gap-0.5" title={`${files} files`}>
+                          <Paperclip className="w-3.5 h-3.5" />
+                          {files}
+                        </span>
+                      )}
+                      {topic.unread && <span className="w-2 h-2 rounded-full bg-gold" aria-label="Unread" />}
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </section>
   );
 }
 
-/** Group photo, name and member stack. Clicking opens the group profile. */
+/** Group photo, name and member count on one line. Clicking opens the group profile. */
 function GroupHeader({ group, onOpen }: { group: Group; onOpen?: (tab: 'about' | 'members') => void }) {
   const members = bboxStore.getGroupMembers(group.id);
   const stack = members.slice(0, 3);
+  const name = group.name.replace(/^#/, '');
   return (
-    <div className="min-w-0 flex-1">
-      <button
-        type="button"
-        onClick={() => onOpen?.('about')}
-        className="group/gh flex items-center gap-2.5 min-w-0 max-w-full text-left rounded-xl -ml-1 p-1 pr-2 hover:bg-white transition"
-        aria-label={`${group.name.replace(/^#/, '')} group info`}
-      >
+    <div className="min-w-0 flex-1 flex items-center gap-2.5">
+      <button type="button" onClick={() => onOpen?.('about')} aria-label={`${name} group info`} className="shrink-0 rounded-xl hover:opacity-90 transition">
         <GroupAvatar group={group} toneIndex={bboxStore.getGroupIndex(group.id)} size="md" />
-        <span className="min-w-0">
-          <span className="flex items-center gap-1 text-[16px] font-extrabold tracking-tight text-ink truncate">
-            <Hash className="w-3.5 h-3.5 text-ink-3 shrink-0" />
-            <span className="truncate group-hover/gh:underline underline-offset-4 decoration-line-strong">{group.name.replace(/^#/, '')}</span>
+      </button>
+      <div className="min-w-0">
+        <button
+          type="button"
+          onClick={() => onOpen?.('about')}
+          title={group.description || undefined}
+          className="block max-w-full text-left text-[16px] font-extrabold tracking-tight text-ink truncate hover:underline underline-offset-4 decoration-line-strong"
+        >
+          {name}
+        </button>
+        <button
+          type="button"
+          onClick={() => onOpen?.('members')}
+          className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-ink-3 hover:text-ink-2 transition"
+          aria-label={`${members.length} members. Manage members`}
+        >
+          <span className="flex -space-x-1.5">
+            {stack.map((m) => (
+              <Avatar key={m.profile.id} name={m.profile.full_name} src={m.profile.avatar_url} size="xs" className="ring-2 ring-white" />
+            ))}
           </span>
-          <span className="block text-xs text-ink-3 truncate">{group.description || 'Add a description'}</span>
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={() => onOpen?.('members')}
-        className="mt-1.5 inline-flex items-center gap-2 h-7 pl-1 pr-2.5 rounded-full hover:bg-white transition text-xs text-ink-2"
-        aria-label={`${members.length} members. Manage members`}
-      >
-        <span className="flex -space-x-1.5">
-          {stack.map((m) => (
-            <Avatar key={m.profile.id} name={m.profile.full_name} src={m.profile.avatar_url} size="xs" className="ring-2 ring-[#FAFBFD]" />
-          ))}
-        </span>
-        <span className="font-medium">
           {members.length} {members.length === 1 ? 'member' : 'members'}
-        </span>
-      </button>
+          {group.is_private && <span className="text-ink-3/80">· Private</span>}
+        </button>
+      </div>
     </div>
   );
 }

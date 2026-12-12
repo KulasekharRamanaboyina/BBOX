@@ -56,11 +56,11 @@ export function VoiceNotePlayer({
   const progressPercent = (currentSeconds / durationSeconds) * 100;
 
   return (
-    <div className="flex items-center gap-3 bg-[#FFFFFF] border border-[#C4C6CF] rounded-xl px-3.5 py-2.5 max-w-sm select-none shadow-sm">
+    <div className="flex items-center gap-3 bg-white border border-line/80 rounded-2xl px-3 py-2.5 max-w-sm select-none">
       {/* Play / Pause Button */}
       <button
         onClick={togglePlay}
-        className="w-8 h-8 rounded-full bg-[#022448] hover:bg-[#1E3A5F] text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20 transition"
+        className="w-8 h-8 rounded-full bg-[#022448] hover:bg-[#1E3A5F] text-white flex items-center justify-center shrink-0 transition"
       >
         {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
       </button>

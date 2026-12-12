@@ -77,12 +77,13 @@ export default function WorkspacePage() {
   const [isWorkspacesDrawerOpen, setIsWorkspacesDrawerOpen] = useState(false);
 
   // Desktop sidebar: collapsible to an icon rail; peeks open on hover while collapsed
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // Compact (icons only) by default; people who expand it keep their choice.
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [sidebarPeek, setSidebarPeek] = useState(false);
   const peekTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_PREF_KEY) === 'collapsed');
+    setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_PREF_KEY) !== 'expanded');
   }, []);
 
   const toggleSidebar = useCallback(() => {

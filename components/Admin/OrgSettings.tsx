@@ -518,7 +518,7 @@ function PreferencesSection({ sidebarCollapsed, onToggleSidebar, onSaved }: { si
     setTeamGroup('role');
     setFilesView('grid');
     setTasksView('list');
-    if (sidebarCollapsed && onToggleSidebar) onToggleSidebar();
+    if (!sidebarCollapsed && onToggleSidebar) onToggleSidebar();
     onSaved('Layout preferences reset to the defaults.');
   };
 

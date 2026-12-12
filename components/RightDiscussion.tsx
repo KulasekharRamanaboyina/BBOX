@@ -26,6 +26,8 @@ import { DeleteMessageAuditModal } from './Modals/DeleteMessageAuditModal';
 import { ImageLightboxModal } from './Modals/ImageLightboxModal';
 import { EmojiStickerPicker, QUICK_REACTIONS, BBoxSticker } from './EmojiStickerPicker';
 import { Avatar } from './ui/Avatar';
+import { GroupAvatar } from './ui/GroupAvatar';
+import { bboxStore } from '@/lib/store';
 import { AttachmentImage, AttachmentFile, fileVisual } from './AttachmentView';
 import {
   ACCEPT_ALL,
@@ -68,10 +70,10 @@ interface PendingFile {
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
 const ROLE_CHIP: Record<string, string> = {
-  CEO: 'bg-gold-100 text-gold-text',
-  HOD: 'bg-navy-50 text-navy',
-  HR: 'bg-[#F4E1F0] text-[#7A2E6B]',
-  MEMBER: 'bg-line text-ink-2',
+  CEO: 'text-gold-text',
+  HOD: 'text-navy',
+  HR: 'text-[#7A2E6B]',
+  MEMBER: 'text-ink-3',
 };
 
 function dayKey(iso: string) {
@@ -122,6 +124,9 @@ export function RightDiscussion({
   const [isSending, setIsSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showJump, setShowJump] = useState(false);
+  // The header repeats the title only once the big title at the top of the conversation has scrolled away.
+  const [titleInView, setTitleInView] = useState(false);
+  const introRef = useRef<HTMLElement | null>(null);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -204,6 +209,16 @@ export function RightDiscussion({
   useEffect(() => {
     scrollToBottom();
   }, [messages.length]);
+
+  // Work out whether the big title is on screen once the stream has settled after a topic change or new message.
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      const el = scrollRef.current;
+      const intro = introRef.current;
+      if (el && intro) setTitleInView(intro.offsetTop + intro.offsetHeight > el.scrollTop + 8);
+    }, 450);
+    return () => window.clearTimeout(t);
+  }, [topic?.id, messages.length]);
 
   // Reset composer state when switching topics
   useEffect(() => {
@@ -316,9 +331,20 @@ export function RightDiscussion({
   const canDelete = currentUser.role === 'CEO' || currentUser.role === 'HOD';
   const status = STATUS_META[topic.status] || STATUS_META.open;
   const messageCount = topic.message_count || messages.length;
+  const group = bboxStore.getGroupById(topic.group_id);
+  // Everyone who has spoken in this topic, most recent first.
+  const people = Array.from(
+    new Map(
+      [...messages]
+        .reverse()
+        .filter((m) => m.sender && !m.is_deleted)
+        .map((m) => [m.sender_id, m.sender!] as const)
+    ).values()
+  );
+  const hasDraft = !!inputText.trim() || pendingFiles.length > 0;
 
   const toolBtn =
-    'w-9 h-9 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-navy transition';
+    'w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-canvas hover:text-ink transition';
 
   return (
     <main
@@ -354,75 +380,71 @@ export function RightDiscussion({
         </div>
       )}
       {/* Top bar */}
-      <div className="min-h-[64px] border-b border-line/80 glass px-2 md:px-6 py-2 flex items-center gap-2 shrink-0 z-10">
+      <div className="min-h-[64px] border-b border-line/80 bg-white/85 backdrop-blur-md px-2 md:px-6 py-2 flex items-center gap-2 shrink-0 z-10">
         {onBack && (
           <button
             onClick={onBack}
             aria-label="Back to topics"
-            className="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-ink-2 hover:bg-navy-50 shrink-0"
+            className="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-ink-2 hover:bg-canvas shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
         )}
         <div className="flex-1 min-w-0 pl-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="font-extrabold tracking-tight text-ink text-base leading-snug truncate">{topic.title}</h1>
-            {topic.priority === 'urgent' && (
-              <span className="hidden sm:inline px-2 h-5 leading-5 rounded-full text-[11px] font-semibold bg-danger-50 text-danger shrink-0">
-                Urgent
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5 text-xs text-ink-3 mt-0.5 min-w-0">
-            {/* Compact status picker on phones */}
-            <label className="sm:hidden relative inline-flex items-center shrink-0">
-              <span className="sr-only">Topic status</span>
-              <span className={`absolute left-2 w-1.5 h-1.5 rounded-full pointer-events-none ${status.dot}`} />
+          <h1
+            className={`font-bold tracking-tight text-ink text-[15.5px] leading-snug truncate transition-all duration-200 ${
+              titleInView ? 'md:opacity-0 md:-translate-y-1 md:h-0 md:pointer-events-none' : 'opacity-100'
+            }`}
+          >
+            {topic.title}
+          </h1>
+          <div className="flex items-center gap-2 text-xs text-ink-3 mt-1 min-w-0">
+            {/* Status: one quiet control for every screen size */}
+            {/* The visible label sizes the control; the real select sits invisibly on top of it. */}
+            <label className={`relative inline-flex items-center gap-1.5 shrink-0 h-[22px] pl-2 pr-1.5 rounded-full text-[11.5px] font-semibold hover:brightness-95 focus-within:ring-2 focus-within:ring-gold/40 transition cursor-pointer ${status.chip}`}>
+              <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
+              {status.label}
+              <ChevronDown className="w-3 h-3 opacity-60" />
               <select
+                aria-label="Topic status"
                 value={topic.status}
                 onChange={(e) => onUpdateTopicStatus(e.target.value as Topic['status'])}
-                className={`appearance-none h-6 pl-5 pr-5 rounded-full text-xs font-medium focus:outline-none ${status.chip}`}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               >
                 <option value="open">Open</option>
                 <option value="pending_approval">Awaiting approval</option>
                 <option value="resolved">Resolved</option>
                 <option value="closed">Closed</option>
               </select>
-              <ChevronDown className="absolute right-1.5 w-3 h-3 pointer-events-none" />
             </label>
-            <span className="truncate">
-              {topic.creator?.full_name ? <span className="hidden sm:inline">Started by {topic.creator.full_name} · </span> : null}
+            {topic.priority === 'urgent' && <span className="font-semibold text-danger shrink-0">Urgent</span>}
+            {topic.priority === 'high' && <span className="font-semibold text-gold-text shrink-0">High priority</span>}
+            <span className="text-line-strong">·</span>
+            <span className="truncate tabular">
               {messageCount} {messageCount === 1 ? 'message' : 'messages'}
+              {topic.creator?.full_name ? <span className="hidden lg:inline"> · Started by {topic.creator.full_name}</span> : null}
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            onClick={() => setIsAiBriefingOpen(true)}
-            title="Summary: what's decided, what needs action, files and people"
-            className="btn-gold h-9 px-2.5 sm:px-3.5 text-sm"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span className="hidden sm:inline">Summarize</span>
-          </button>
-
-          <label className="relative hidden sm:flex items-center">
-            <span className="sr-only">Topic status</span>
-            <span className={`absolute left-3 w-2 h-2 rounded-full pointer-events-none ${status.dot}`} />
-            <select
-              value={topic.status}
-              onChange={(e) => onUpdateTopicStatus(e.target.value as Topic['status'])}
-              className="appearance-none h-9 pl-7 pr-8 rounded-xl border border-line bg-white text-sm font-semibold text-ink shadow-[0_1px_2px_rgba(11,28,48,0.05)] hover:border-line-strong hover:shadow-soft focus:outline-none focus:border-navy/40 cursor-pointer transition"
-            >
-              <option value="open">Open</option>
-              <option value="pending_approval">Awaiting approval</option>
-              <option value="resolved">Resolved</option>
-              <option value="closed">Closed</option>
-            </select>
-            <ChevronDown className="absolute right-2.5 w-4 h-4 text-ink-3 pointer-events-none" />
-          </label>
-        </div>
+        {people.length > 0 && (
+          <div className="hidden md:flex items-center -space-x-2 mr-1.5" aria-label={`${people.length} people in this topic`} title={people.map((p) => p.full_name).join(', ')}>
+            {people.slice(0, 4).map((p) => (
+              <Avatar key={p.id} name={p.full_name} src={p.avatar_url} size="sm" className="ring-2 ring-white" />
+            ))}
+            {people.length > 4 && (
+              <span className="w-8 h-8 rounded-full ring-2 ring-white bg-canvas text-[11px] font-semibold text-ink-2 flex items-center justify-center">+{people.length - 4}</span>
+            )}
+          </div>
+        )}
+        <button
+          onClick={() => setIsAiBriefingOpen(true)}
+          title="Summary: what's decided, what needs action, files and people"
+          className="shrink-0 h-9 px-2.5 sm:px-3.5 rounded-full border border-line bg-white text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(11,28,48,0.05)] hover:border-gold/60 hover:shadow-soft transition"
+        >
+          <Sparkles className="w-4 h-4 text-gold" />
+          <span className="hidden sm:inline">Summarize</span>
+        </button>
       </div>
 
       {/* Message stream */}
@@ -431,24 +453,36 @@ export function RightDiscussion({
         onScroll={(e) => {
           const el = e.currentTarget;
           setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 400);
+          const intro = introRef.current;
+          setTitleInView(!!intro && intro.offsetTop + intro.offsetHeight > el.scrollTop + 8);
         }}
-        className="flex-1 overflow-y-auto px-3 md:px-6 py-4 relative"
+        className="flex-1 overflow-y-auto px-3 md:px-8 py-4 relative"
+        style={{ background: 'radial-gradient(900px 260px at 50% -40px, rgba(212,160,74,0.07), transparent 70%)' }}
       >
         <div className="max-w-3xl mx-auto">
           {/* Topic intro */}
-          <div className="relative overflow-hidden flex items-start gap-3.5 p-5 rounded-2xl bg-white border border-line shadow-soft mb-4">
-            <div aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#173D6B] to-navy text-gold flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
-              <Lock className="w-4 h-4" />
+          <header ref={introRef} className="pt-6 pb-4 border-b border-line/70 mb-2">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-gold-text">
+              {group && <GroupAvatar group={group} toneIndex={bboxStore.getGroupIndex(group.id)} size="sm" />}
+              <span className="truncate">{group ? group.name.replace(/^#/, '') : 'Topic'}</span>
             </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink">This is the start of &ldquo;{topic.title}&rdquo;</p>
-              <p className="text-[13px] text-ink-2 mt-0.5 leading-relaxed">
-                Everything posted here is kept as an official record, including messages, files and decisions.
-                {topic.created_at && ` Started ${new Date(topic.created_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}.`}
-              </p>
+            <h2 className="mt-3 text-[22px] sm:text-[26px] font-extrabold tracking-tight text-ink leading-tight">{topic.title}</h2>
+            <div className="mt-3 flex items-center gap-3 flex-wrap text-[12.5px] text-ink-3">
+              {topic.creator && (
+                <span className="inline-flex items-center gap-2">
+                  <Avatar name={topic.creator.full_name} src={topic.creator.avatar_url} size="xs" />
+                  Started by <span className="font-semibold text-ink-2">{topic.creator.full_name}</span>
+                </span>
+              )}
+              {topic.created_at && (
+                <span>{new Date(topic.created_at).toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                Kept as an official record
+              </span>
             </div>
-          </div>
+          </header>
 
           {messages.length === 0 && (
             <p className="text-center text-sm text-ink-3 py-8">No messages yet. Say hello below 👋</p>
@@ -472,12 +506,10 @@ export function RightDiscussion({
             const actionsOpen = actionMenuOpenId === message.id || reactingMessageId === message.id;
 
             const divider = newDay ? (
-              <div className="flex items-center gap-3 my-5" role="separator">
-                <div className="flex-1 h-px bg-line" />
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3 px-3 py-1 rounded-full bg-white border border-line shadow-[0_1px_2px_rgba(11,28,48,0.04)]">
-                  {dayLabel(message.created_at)}
-                </span>
-                <div className="flex-1 h-px bg-line" />
+              <div className="flex items-center gap-3 my-6" role="separator">
+                <div className="flex-1 h-px bg-line/70" />
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-3">{dayLabel(message.created_at)}</span>
+                <div className="flex-1 h-px bg-line/70" />
               </div>
             ) : null;
 
@@ -485,7 +517,7 @@ export function RightDiscussion({
               return (
                 <React.Fragment key={message.id}>
                   {divider}
-                  <div className="my-2 px-3.5 py-2.5 rounded-xl bg-white border border-dashed border-line-strong text-[13px] text-ink-3 flex items-start gap-2">
+                  <div className="my-3 ml-10 px-3.5 py-2 rounded-xl border border-dashed border-line-strong text-[12.5px] text-ink-3 flex items-start gap-2">
                     <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-danger" />
                     <div className="min-w-0">
                       <p>
@@ -510,11 +542,11 @@ export function RightDiscussion({
                 <div
                   id={`msg-${message.id}`}
                   className={`group relative flex gap-2.5 rounded-xl transition-shadow ${isSender ? 'flex-row-reverse' : ''} ${
-                    grouped ? 'mt-1' : 'mt-4'
+                    grouped ? 'mt-0.5' : 'mt-5'
                   } ${hasReactions ? 'mb-4' : ''}`}
                 >
                   {/* Avatar column */}
-                  <div className="w-8 shrink-0">
+                  <div className={`${isSender ? 'hidden' : 'w-8'} shrink-0`}>
                     {!grouped && !isSender && (
                       <Avatar name={senderName} src={message.sender?.avatar_url} size="sm" presenceId={message.sender_id} dotRing="ring-canvas" />
                     )}
@@ -523,11 +555,16 @@ export function RightDiscussion({
                   <div className={`flex flex-col min-w-0 max-w-[85%] md:max-w-[75%] ${isSender ? 'items-end' : 'items-start'}`}>
                     {!grouped && (
                       <div className={`flex items-center gap-1.5 mb-1 px-1 ${isSender ? 'flex-row-reverse' : ''}`}>
-                        <span className="text-[13px] font-semibold text-ink">{isSender ? 'You' : senderName}</span>
-                        <span className={`text-[10px] font-semibold px-1.5 py-px rounded ${ROLE_CHIP[senderRole] || ROLE_CHIP.MEMBER}`}>
-                          {senderRole}
-                        </span>
-                        <span className="text-[11px] text-ink-3">{timeOf(message.created_at)}</span>
+                        {!isSender && <span className="text-[13px] font-semibold text-ink">{senderName}</span>}
+                        {!isSender && senderRole !== 'MEMBER' && (
+                          <span className={`text-[10px] font-bold tracking-wide ${ROLE_CHIP[senderRole] || ROLE_CHIP.MEMBER}`}>{senderRole}</span>
+                        )}
+                        <span className="text-[11px] text-ink-3 tabular">{timeOf(message.created_at)}</span>
+                        {message.is_pinned && (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-gold-text">
+                            <Pin className="w-3 h-3" /> Pinned
+                          </span>
+                        )}
                       </div>
                     )}
 
@@ -538,17 +575,14 @@ export function RightDiscussion({
                           setActionMenuOpenId((p) => (p === message.id ? null : message.id));
                         }
                       }}
-                      className={`relative px-4 py-2.5 rounded-2xl border ${
-                        isSender
-                          ? 'bg-gradient-to-br from-[#16406F] to-[#022448] border-transparent text-white rounded-tr-md shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_4px_14px_-6px_rgba(2,36,72,0.55)]'
-                          : 'bg-white border-line/70 rounded-tl-md shadow-soft'
-                      } ${message.is_pinned ? 'ring-2 ring-gold/50' : ''}`}
+                      className={`relative rounded-2xl ${
+                        message.message_type === 'voice'
+                          ? ''
+                          : isSender
+                          ? `px-3.5 py-2 text-white bg-gradient-to-b from-[#123459] to-[#0A2140] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(7,26,51,0.18)] ${grouped ? '' : 'rounded-tr-md'}`
+                          : `px-3.5 py-2 bg-white border border-line/70 shadow-[0_1px_2px_rgba(11,28,48,0.04)] ${grouped ? '' : 'rounded-tl-md'}`
+                      } ${message.is_pinned ? 'border-l-[3px] border-l-gold' : ''}`}
                     >
-                      {message.is_pinned && (
-                        <p className={`flex items-center gap-1 text-[11px] font-semibold mb-1 ${isSender ? 'text-gold' : 'text-gold-text'}`}>
-                          <Pin className="w-3 h-3" /> Pinned
-                        </p>
-                      )}
 
                       {quoted && (
                         <button
@@ -569,7 +603,7 @@ export function RightDiscussion({
                       )}
 
                       {message.content && message.message_type !== 'voice' && (
-                        <p className={`text-sm leading-relaxed whitespace-pre-wrap break-words select-text ${isSender ? 'text-white' : 'text-ink'}`}>
+                        <p className={`text-[14px] leading-relaxed whitespace-pre-wrap break-words select-text ${isSender ? 'text-white/95' : 'text-ink'}`}>
                           {message.content}
                         </p>
                       )}
@@ -630,7 +664,7 @@ export function RightDiscussion({
 
                   {/* Hover / tap actions */}
                   <div
-                    className={`absolute -top-4 ${isSender ? 'right-2 md:right-auto md:left-[10%]' : 'right-2 md:right-[10%]'} z-20 flex items-center gap-0.5 bg-white border border-line rounded-xl p-1 shadow-pop transition ${
+                    className={`absolute -top-4 ${isSender ? 'right-2 md:right-auto md:left-[10%]' : 'right-2 md:right-[10%]'} z-20 flex items-center gap-0.5 bg-white/95 backdrop-blur border border-line rounded-full px-1 py-0.5 shadow-pop transition ${
                       actionsOpen
                         ? 'opacity-100 visible'
                         : 'opacity-0 invisible group-hover:opacity-100 group-hover:visible focus-within:opacity-100 focus-within:visible'
@@ -641,7 +675,7 @@ export function RightDiscussion({
                         key={emoji}
                         type="button"
                         onClick={() => handleToggleReaction(message.id, emoji)}
-                        className="w-8 h-8 rounded-lg hover:bg-navy-50 text-base transition"
+                        className="w-8 h-8 rounded-full hover:bg-canvas hover:scale-110 text-base transition"
                         aria-label={`React with ${emoji}`}
                       >
                         {emoji}
@@ -651,7 +685,7 @@ export function RightDiscussion({
                     <button
                       type="button"
                       onClick={() => setReactingMessageId((p) => (p === message.id ? null : message.id))}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-ink transition"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-ink-3 hover:bg-canvas hover:text-ink transition"
                       title="More reactions"
                       aria-label="More reactions"
                     >
@@ -663,7 +697,7 @@ export function RightDiscussion({
                         setReplyingTo(message);
                         setActionMenuOpenId(null);
                       }}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-ink transition"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-ink-3 hover:bg-canvas hover:text-ink transition"
                       title="Reply"
                       aria-label="Reply"
                     >
@@ -672,7 +706,7 @@ export function RightDiscussion({
                     <button
                       type="button"
                       onClick={() => handleCopy(message)}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-ink transition"
+                      className="w-8 h-8 rounded-full flex items-center justify-center text-ink-3 hover:bg-canvas hover:text-ink transition"
                       title={copiedId === message.id ? 'Copied' : 'Copy text'}
                       aria-label="Copy text"
                     >
@@ -682,7 +716,7 @@ export function RightDiscussion({
                       <button
                         type="button"
                         onClick={() => setAuditDeleteMessage(message)}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-danger-50 hover:text-danger transition"
+                        className="w-8 h-8 rounded-full flex items-center justify-center text-ink-3 hover:bg-danger-50 hover:text-danger transition"
                         title="Remove message (recorded in activity log)"
                         aria-label="Remove message"
                       >
@@ -720,7 +754,7 @@ export function RightDiscussion({
       )}
 
       {/* Composer */}
-      <div className="px-3 md:px-6 pt-2 pb-safe bg-canvas shrink-0 relative">
+      <div className="px-3 md:px-8 pt-2 pb-3 pb-safe bg-canvas shrink-0 relative">
         <div className="max-w-3xl mx-auto">
           {sendError && (
             <div
@@ -757,7 +791,7 @@ export function RightDiscussion({
           ) : (
             <form
               onSubmit={handleSendText}
-              className="bg-white border border-line focus-within:border-gold/60 focus-within:ring-4 focus-within:ring-gold/10 rounded-2xl shadow-lift transition-all"
+              className="bg-white border border-line focus-within:border-gold/50 focus-within:ring-4 focus-within:ring-gold/10 rounded-[20px] shadow-[0_8px_30px_-12px_rgba(11,28,48,0.18),0_1px_2px_rgba(11,28,48,0.04)] transition-all"
             >
               {replyingTo && (
                 <div className="mx-2 mt-2 px-3 py-2 rounded-xl bg-navy-50 border-l-[3px] border-navy flex items-center justify-between gap-2">
@@ -855,7 +889,7 @@ export function RightDiscussion({
                 ref={textareaRef}
                 rows={1}
                 aria-label="Message"
-                placeholder={pendingFiles.length > 0 ? 'Add a caption (optional)…' : 'Message this topic…'}
+                placeholder={pendingFiles.length > 0 ? 'Add a caption (optional)…' : 'Write a message…'}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleKeyDown}
@@ -868,7 +902,7 @@ export function RightDiscussion({
                 className="block w-full bg-transparent px-4 pt-3 pb-1 text-base md:text-sm text-ink placeholder:text-ink-3 focus:outline-none resize-none leading-relaxed max-h-40"
               />
 
-              <div className="flex items-center justify-between px-2 pb-2">
+              <div className="flex items-center justify-between px-2 pb-2 pt-0.5">
                 <div className="flex items-center">
                   <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!onSendFiles || isSending} className={`${toolBtn} disabled:opacity-40`} title="Attach files (documents or images)" aria-label="Attach files">
                     <Paperclip className="w-[18px] h-[18px]" />
@@ -890,20 +924,23 @@ export function RightDiscussion({
                   </button>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <span className="text-[11px] text-ink-3 hidden lg:inline">
-                    <kbd className="font-sans font-semibold">Enter</kbd> to send · <kbd className="font-sans font-semibold">Shift + Enter</kbd> for a new line
-                  </span>
-                  <button
-                    type="submit"
-                    disabled={(!inputText.trim() && pendingFiles.length === 0) || isSending}
-                    aria-label="Send message"
-                    className="btn-primary h-9 px-4 text-sm"
-                  >
-                    <span className="hidden sm:inline">{isSending ? 'Sending…' : 'Send'}</span>
+                <button
+                  type="submit"
+                  disabled={(!inputText.trim() && pendingFiles.length === 0) || isSending}
+                  aria-label={isSending ? 'Sending' : 'Send message'}
+                  title="Send (Enter) · New line (Shift + Enter)"
+                  className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
+                    hasDraft && !isSending
+                      ? 'bg-gradient-to-b from-[#E8B65E] to-gold text-midnight-950 shadow-[0_4px_12px_-4px_rgba(212,160,74,0.7)] hover:brightness-105'
+                      : 'bg-canvas text-ink-3'
+                  }`}
+                >
+                  {isSending ? (
+                    <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                  ) : (
                     <SendHorizontal className="w-4 h-4" />
-                  </button>
-                </div>
+                  )}
+                </button>
               </div>
             </form>
           )}
