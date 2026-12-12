@@ -25,12 +25,21 @@ import {
   Activity,
   Download,
   ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
   Check,
   AlertTriangle,
   CalendarDays,
   History,
+  ListChecks,
+  CheckCircle2,
+  RotateCcw,
+  PlayCircle,
+  Paperclip,
+  ArrowUpRight,
+  UserRound,
+  BarChart3,
 } from 'lucide-react';
 import { AuditEvent, Profile } from '@/types';
 import { bboxStore } from '@/lib/store';
@@ -38,17 +47,20 @@ import { Avatar } from '@/components/ui/Avatar';
 
 interface AuditLogsHubProps {
   currentUser: Profile;
+  onOpenTopic?: (topicId: string) => void;
+  onOpenGroup?: (groupId: string) => void;
 }
 
 /* ───────────────────────── Turning events into sentences ───────────────────────── */
 
-type Category = 'messages' | 'people' | 'groups' | 'approvals' | 'files' | 'topics' | 'settings' | 'other';
+type Category = 'messages' | 'people' | 'groups' | 'approvals' | 'tasks' | 'files' | 'topics' | 'settings' | 'other';
 
 const CATEGORIES: { id: Category | 'all'; label: string }[] = [
   { id: 'all', label: 'Everything' },
   { id: 'people', label: 'People' },
   { id: 'groups', label: 'Groups' },
   { id: 'approvals', label: 'Approvals & decisions' },
+  { id: 'tasks', label: 'Tasks' },
   { id: 'messages', label: 'Messages' },
   { id: 'files', label: 'Files' },
   { id: 'topics', label: 'Topics' },
@@ -101,12 +113,53 @@ function lookupApproval(id: unknown) {
   }
 }
 
+function lookupAttachmentTopic(id: unknown) {
+  try {
+    return bboxStore.getAllAttachments().find((a) => a.id === id)?.topic_id || '';
+  } catch {
+    return '';
+  }
+}
+
+function lookupApprovalTopic(id: unknown) {
+  try {
+    return bboxStore.getApprovalRequests().find((a) => a.id === id)?.topic_id || '';
+  } catch {
+    return '';
+  }
+}
+
+/** Where an entry leads: the topic or group it's about, if the viewer can open it. */
+export function targetOf(e: AuditEvent): { kind: 'topic' | 'group'; id: string; label: string } | null {
+  const m = e.metadata || {};
+  const topicId =
+    (e.resource_type === 'topic' && e.resource_id) ||
+    str(m.topicId) ||
+    (e.resource_type === 'attachment' ? lookupAttachmentTopic(e.resource_id) : '') ||
+    (m.requestId ? lookupApprovalTopic(m.requestId) : '');
+  if (topicId) {
+    const title = lookupTopic(topicId);
+    if (title) return { kind: 'topic', id: topicId, label: title };
+  }
+  if (e.resource_type === 'group') {
+    const name = lookupGroup(e.resource_id);
+    if (name) return { kind: 'group', id: e.resource_id, label: name };
+  }
+  return null;
+}
+
+const TASK_STATUS: Record<string, string> = { todo: 'To do', in_progress: 'In progress', completed: 'Done' };
+
 function days(n: unknown) {
   const d = Number(n);
   if (!Number.isFinite(d)) return '';
   if (d >= 36500) return 'permanently';
   if (d % 365 === 0) return `${d / 365} ${d / 365 === 1 ? 'year' : 'years'}`;
   return `${d} days`;
+}
+
+function capital(v: string) {
+  return v.charAt(0).toUpperCase() + v.slice(1);
 }
 
 function humanCategory(v: unknown) {
@@ -229,6 +282,37 @@ export function describe(e: AuditEvent): Described {
       return { category: 'approvals', Icon: Stamp, tone: 'ok', text: `recorded the decision ${quote(m.title)}` };
     case 'FILE_NEW_VERSION_UPLOADED':
       return { category: 'files', Icon: FileUp, tone: 'plum', text: `uploaded version ${str(m.version)} of ${str(m.fileName)}`, note: str(m.summary) || undefined };
+    case 'TASK_ASSIGNED': {
+      const self = str(m.assignee) === e.actor?.full_name;
+      const due = str(m.due) ? new Date(str(m.due)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+      return {
+        category: 'tasks',
+        Icon: ListChecks,
+        tone: 'navy',
+        text: `${self ? 'took on' : `gave ${str(m.assignee) || 'someone'}`} a task: ${quote(m.title)}`,
+        note: [m.priority === 'urgent' || m.priority === 'high' ? `${capital(str(m.priority))} priority` : '', due ? `Due ${due}` : ''].filter(Boolean).join(' · ') || undefined,
+      };
+    }
+    case 'TASK_STATUS_CHANGED': {
+      const to = str(m.to);
+      const from = str(m.from);
+      const title = quote(m.title);
+      if (to === 'completed') return { category: 'tasks', Icon: CheckCircle2, tone: 'ok', text: `completed the task ${title}` };
+      if (from === 'completed') return { category: 'tasks', Icon: RotateCcw, tone: 'gold', text: `reopened the task ${title}` };
+      if (to === 'in_progress') return { category: 'tasks', Icon: PlayCircle, tone: 'navy', text: `started the task ${title}` };
+      return { category: 'tasks', Icon: ListChecks, tone: 'slate', text: `moved ${title} to ${TASK_STATUS[to] || to}` };
+    }
+    case 'FILE_SHARED': {
+      const n = Number(m.count) || 1;
+      const topic = lookupTopic(m.topicId);
+      return {
+        category: 'files',
+        Icon: Paperclip,
+        tone: 'plum',
+        text: `shared ${n > 1 ? `${n} files` : str(m.fileName)}${topic ? ` in ${quote(topic)}` : ''}`,
+        note: n > 1 ? str(m.fileName) : undefined,
+      };
+    }
     case 'ORG_UPDATED':
       return { category: 'settings', Icon: Building2, tone: 'slate', text: 'updated the organisation details', note: str(m.changed) ? `Changed: ${str(m.changed)}` : undefined, sensitive: true };
     case 'RETENTION_POLICY_UPDATED':
@@ -292,7 +376,9 @@ function csvCell(v: string) {
 
 /* ───────────────────────── Main view ───────────────────────── */
 
-export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
+const PAGE = 40;
+
+export function AuditLogsHub({ currentUser, onOpenTopic, onOpenGroup }: AuditLogsHubProps) {
   const canAccess = currentUser.role === 'CEO' || currentUser.role === 'HOD';
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category | 'all'>('all');
@@ -300,7 +386,36 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
   const [range, setRange] = useState<'all' | '7' | '30'>('all');
   const [sensitiveOnly, setSensitiveOnly] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const [version, setVersion] = useState(0);
   const searchRef = useRef<HTMLInputElement>(null);
+  const personRef = useRef<HTMLSelectElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // New entries appear without a reload: re-read when the count changes or the window regains focus.
+  useEffect(() => {
+    if (!canAccess) return;
+    let last = -1;
+    const check = () => {
+      try {
+        const n = bboxStore.getAuditEvents().length;
+        if (last !== -1 && n !== last) setVersion((v) => v + 1);
+        last = n;
+      } catch {}
+    };
+    check();
+    const t = window.setInterval(check, 4000);
+    const onFocus = () => setVersion((v) => v + 1);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(t);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [canAccess]);
+
+  // Back to the first page whenever the filters change.
+  useEffect(() => setLimit(PAGE), [query, category, person, range, sensitiveOnly, day]);
 
   const events = useMemo(() => {
     if (!canAccess) return [];
@@ -314,7 +429,7 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
     }
     // Re-read whenever the screen is shown.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAccess, currentUser.id]);
+  }, [canAccess, currentUser.id, version]);
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
@@ -363,13 +478,14 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
       (category === 'all' || d.category === category) &&
       (person === 'all' || e.actor_id === person) &&
       (!sensitiveOnly || d.sensitive) &&
-      new Date(e.created_at).getTime() >= cutoff &&
+      (day ? dayKey(e.created_at) === day : new Date(e.created_at).getTime() >= cutoff) &&
       (!q || [e.actor?.full_name, d.text, d.note, e.action].some((v) => v?.toLowerCase().includes(q)))
   );
   const catCount = (c: Category | 'all') => events.filter(({ d }) => c === 'all' || d.category === c).length;
 
+  const shown = visible.slice(0, limit);
   const dayGroups: { key: string; label: string; items: typeof visible }[] = [];
-  visible.forEach((x) => {
+  shown.forEach((x) => {
     const k = dayKey(x.e.created_at);
     const last = dayGroups[dayGroups.length - 1];
     if (last && last.key === k) last.items.push(x);
@@ -380,7 +496,20 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
   const thisWeek = events.filter(({ e }) => new Date(e.created_at).getTime() >= weekAgo).length;
   const activePeople = new Set(events.filter(({ e }) => new Date(e.created_at).getTime() >= Date.now() - 30 * 86400000).map(({ e }) => e.actor_id)).size;
   const sensitive = events.filter(({ d }) => d.sensitive).length;
-  const filtersOn = category !== 'all' || person !== 'all' || range !== 'all' || sensitiveOnly || !!q;
+  const filtersOn = category !== 'all' || person !== 'all' || range !== 'all' || sensitiveOnly || !!q || !!day;
+
+  // The last 14 days, oldest first, for the activity chart.
+  const chart = Array.from({ length: 14 }, (_, i) => {
+    const d = new Date();
+    d.setHours(12, 0, 0, 0);
+    d.setDate(d.getDate() - (13 - i));
+    const key = dayKey(d.toISOString());
+    const items = events.filter(({ e }) => dayKey(e.created_at) === key);
+    return { key, date: d, count: items.length, sensitive: items.filter(({ d: x }) => x.sensitive).length };
+  });
+  const chartMax = Math.max(1, ...chart.map((c) => c.count));
+  const chartTotal = chart.reduce((n, c) => n + c.count, 0);
+  const dayName = day ? dayLabel(chart.find((c) => c.key === day)?.date.toISOString() || new Date().toISOString()) : '';
   const open = events.find((x) => x.e.id === openId) || null;
 
   const exportCsv = () => {
@@ -413,6 +542,15 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
     setPerson('all');
     setRange('all');
     setSensitiveOnly(false);
+    setDay(null);
+  };
+
+  // Bring the filter bar and results into view after a shortcut is used.
+  const showList = () => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const goTo = (t: NonNullable<ReturnType<typeof targetOf>>) => {
+    if (t.kind === 'topic') onOpenTopic?.(t.id);
+    else onOpenGroup?.(t.id);
   };
 
   return (
@@ -435,42 +573,130 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
             </button>
           </div>
 
-          {/* Stats */}
+          {/* Stats: each one is a shortcut to a filter */}
           <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
             {[
-              { label: 'Recorded events', value: events.length, hint: 'Since BBOX started', Icon: History, dark: true },
-              { label: 'This week', value: thisWeek, hint: thisWeek ? 'In the last 7 days' : 'Nothing new', Icon: CalendarDays },
-              { label: 'People active', value: activePeople, hint: 'In the last 30 days', Icon: Users },
-              { label: 'Sensitive actions', value: sensitive, hint: 'Deletions, removals, offboarding', Icon: AlertTriangle, onClick: () => setSensitiveOnly(true) },
-            ].map((s) => {
-              const body = (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span className={`text-[12px] font-semibold ${s.dark ? 'text-white/65' : 'text-ink-3'}`}>{s.label}</span>
-                    <s.Icon className={`w-4 h-4 ${s.dark ? 'text-gold' : 'text-ink-3'}`} />
-                  </div>
-                  <div className={`mt-2 text-2xl font-extrabold tabular tracking-tight ${s.dark ? 'text-white' : 'text-ink'}`}>{s.value}</div>
-                  <div className={`text-[11.5px] mt-0.5 ${s.dark ? 'text-white/50' : 'text-ink-3'}`}>{s.hint}</div>
-                </>
-              );
-              const cls = `rounded-2xl p-4 ring-1 shadow-card text-left ${s.dark ? 'ring-white/10' : 'bg-white ring-line'}`;
-              const style = s.dark
-                ? { background: 'radial-gradient(120% 160% at 100% 0%, rgba(212,160,74,0.28) 0%, transparent 55%), linear-gradient(135deg, #0A2140 0%, #071A33 100%)' }
-                : undefined;
-              return s.onClick ? (
-                <button key={s.label} onClick={s.onClick} className={`${cls} hover:ring-danger/30 hover:shadow-lift transition`} style={style}>
-                  {body}
-                </button>
-              ) : (
-                <div key={s.label} className={cls} style={style}>
-                  {body}
+              {
+                label: 'Recorded events',
+                value: events.length,
+                hint: filtersOn ? 'Show everything' : 'Since BBOX started',
+                Icon: History,
+                dark: true,
+                active: false,
+                onClick: () => {
+                  clear();
+                  showList();
+                },
+              },
+              {
+                label: 'This week',
+                value: thisWeek,
+                hint: thisWeek ? 'In the last 7 days' : 'Nothing new',
+                Icon: CalendarDays,
+                active: range === '7' && !day,
+                onClick: () => {
+                  setDay(null);
+                  setRange(range === '7' ? 'all' : '7');
+                  showList();
+                },
+              },
+              {
+                label: 'People active',
+                value: activePeople,
+                hint: 'See one person’s actions',
+                Icon: Users,
+                active: person !== 'all',
+                onClick: () => {
+                  showList();
+                  window.setTimeout(() => personRef.current?.focus(), 250);
+                },
+              },
+              {
+                label: 'Sensitive actions',
+                value: sensitive,
+                hint: 'Deletions, removals, offboarding',
+                Icon: AlertTriangle,
+                active: sensitiveOnly,
+                danger: true,
+                onClick: () => {
+                  setSensitiveOnly((v) => !v);
+                  showList();
+                },
+              },
+            ].map((s) => (
+              <button
+                key={s.label}
+                onClick={s.onClick}
+                aria-pressed={s.dark ? undefined : s.active}
+                className={`group rounded-2xl p-4 ring-1 shadow-card text-left transition hover:shadow-lift hover:-translate-y-px ${
+                  s.dark
+                    ? 'ring-white/10'
+                    : s.active
+                    ? s.danger
+                      ? 'bg-danger-50 ring-danger/40'
+                      : 'bg-gold-50 ring-gold/50'
+                    : `bg-white ring-line ${s.danger ? 'hover:ring-danger/30' : 'hover:ring-gold/50'}`
+                }`}
+                style={s.dark ? { background: 'radial-gradient(120% 160% at 100% 0%, rgba(212,160,74,0.28) 0%, transparent 55%), linear-gradient(135deg, #0A2140 0%, #071A33 100%)' } : undefined}
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`text-[12px] font-semibold ${s.dark ? 'text-white/65' : 'text-ink-3'}`}>{s.label}</span>
+                  <s.Icon className={`w-4 h-4 ${s.dark ? 'text-gold' : s.active ? (s.danger ? 'text-danger' : 'text-gold-text') : 'text-ink-3'}`} />
                 </div>
-              );
-            })}
+                <div className={`mt-2 text-2xl font-extrabold tabular tracking-tight ${s.dark ? 'text-white' : 'text-ink'}`}>{s.value}</div>
+                <div className={`text-[11.5px] mt-0.5 flex items-center gap-1 ${s.dark ? 'text-white/50' : 'text-ink-3'}`}>
+                  <span className="truncate">{s.active ? 'Filter on · click to turn off' : s.hint}</span>
+                  <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-100 transition" />
+                </div>
+              </button>
+            ))}
           </div>
 
+          {/* Last 14 days */}
+          <section className="mt-3 rounded-2xl bg-white ring-1 ring-line shadow-card px-4 sm:px-5 pt-4 pb-3">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-ink-3" />
+              <h2 className="text-[13px] font-bold text-ink">Last 14 days</h2>
+              <span className="text-[12px] text-ink-3 tabular">
+                {chartTotal} {chartTotal === 1 ? 'event' : 'events'}
+              </span>
+              <span className="ml-auto text-[11.5px] text-ink-3 hidden sm:inline">Pick a day to see just that day</span>
+            </div>
+            <div className="mt-3 flex items-end gap-1 sm:gap-1.5 h-[72px]" role="group" aria-label="Events per day">
+              {chart.map((c) => {
+                const on = day === c.key;
+                const label = `${dayLabel(c.date.toISOString())}: ${c.count} ${c.count === 1 ? 'event' : 'events'}`;
+                return (
+                  <button
+                    key={c.key}
+                    onClick={() => setDay(on ? null : c.key)}
+                    disabled={!c.count}
+                    aria-pressed={on}
+                    aria-label={label}
+                    title={label}
+                    className="group flex-1 h-full flex flex-col justify-end items-stretch disabled:cursor-default"
+                  >
+                    <span
+                      className={`w-full rounded-t-md transition ${
+                        c.count === 0 ? 'bg-canvas' : on ? 'bg-gold' : day ? 'bg-midnight-800/25 group-hover:bg-midnight-800/50' : 'bg-midnight-800/80 group-hover:bg-gold'
+                      }`}
+                      style={{ height: c.count ? `${Math.max(14, (c.count / chartMax) * 100)}%` : '4px' }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-1.5 flex gap-1 sm:gap-1.5 text-[10.5px] text-ink-3 tabular" aria-hidden>
+              {chart.map((c, i) => (
+                <span key={c.key} className={`flex-1 text-center ${i % 2 && i !== 13 ? 'hidden sm:block' : ''} ${day === c.key ? 'font-bold text-gold-text' : ''}`}>
+                  {i === 13 ? 'Today' : c.date.toLocaleDateString('en-IN', { day: 'numeric' })}
+                </span>
+              ))}
+            </div>
+          </section>
+
           {/* Toolbar */}
-          <div className="mt-6 sticky top-0 z-[5] -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-canvas/90 backdrop-blur-md">
+          <div ref={listRef} className="mt-6 sticky top-0 z-[5] -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-canvas/90 backdrop-blur-md">
             <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
               <div className="relative lg:w-80 shrink-0">
                 <Search className="w-4 h-4 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -508,6 +734,7 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
             </div>
             <div className="mt-2.5 flex items-center gap-2 flex-wrap text-[12.5px]">
               <Pick
+                selectRef={personRef}
                 label="Person"
                 value={person}
                 onChange={setPerson}
@@ -523,6 +750,12 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
                   { value: '30', label: 'Last 30 days' },
                 ]}
               />
+              {day && (
+                <button onClick={() => setDay(null)} className="h-8 pl-3 pr-2 rounded-lg font-semibold inline-flex items-center gap-1.5 bg-gold-50 text-gold-text ring-1 ring-gold/40">
+                  {dayName}
+                  <X className="w-3.5 h-3.5" aria-label="Show every day" />
+                </button>
+              )}
               <button
                 onClick={() => setSensitiveOnly((v) => !v)}
                 aria-pressed={sensitiveOnly}
@@ -614,9 +847,21 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
             ))
           )}
 
+          {visible.length > shown.length && (
+            <div className="mt-5 flex flex-col items-center gap-1.5">
+              <button onClick={() => setLimit((n) => n + PAGE)} className="btn-secondary h-10 px-5 rounded-xl text-sm inline-flex items-center gap-2">
+                <ChevronDown className="w-4 h-4" />
+                Show older activity
+              </button>
+              <span className="text-[11.5px] text-ink-3 tabular">
+                Showing {shown.length} of {visible.length}
+              </span>
+            </div>
+          )}
+
           <p className="mt-8 flex items-center justify-center gap-1.5 text-[12px] text-ink-3 text-center">
             <Lock className="w-3.5 h-3.5 shrink-0" />
-            Stored in an append-only table: the database refuses edits and deletes, even from admins.
+            Stored in an append-only table: nobody using BBOX can edit or delete an entry.
           </p>
         </div>
       </div>
@@ -628,7 +873,32 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
             aria-label="Event details"
             className="absolute inset-y-0 right-0 z-[30] w-full sm:w-[440px] bg-[#F7F8FA] sm:shadow-pop sm:border-l border-line flex flex-col animate-slide-in-right"
           >
-            <EventDetail event={open.e} d={open.d} onClose={() => setOpenId(null)} />
+            <EventDetail
+              event={open.e}
+              d={open.d}
+              onClose={() => setOpenId(null)}
+              target={targetOf(open.e)}
+              onGo={(t) => {
+                setOpenId(null);
+                goTo(t);
+              }}
+              canGo={(t) => (t.kind === 'topic' ? !!onOpenTopic : !!onOpenGroup)}
+              related={(() => {
+                const t = targetOf(open.e);
+                if (!t) return [];
+                return events.filter((x) => x.e.id !== open.e.id && targetOf(x.e)?.id === t.id).slice(0, 5);
+              })()}
+              onOpenEvent={setOpenId}
+              onFilterPerson={
+                open.e.actor_id
+                  ? () => {
+                      clear();
+                      setPerson(open.e.actor_id);
+                      setOpenId(null);
+                    }
+                  : undefined
+              }
+            />
           </aside>
         </>
       )}
@@ -636,11 +906,24 @@ export function AuditLogsHub({ currentUser }: AuditLogsHubProps) {
   );
 }
 
-function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+function Pick({
+  label,
+  value,
+  onChange,
+  options,
+  selectRef,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+  selectRef?: React.Ref<HTMLSelectElement>;
+}) {
   return (
-    <label className="relative inline-flex items-center h-8 rounded-lg bg-white ring-1 ring-line hover:ring-line-strong transition">
+    <label className="relative inline-flex items-center h-8 rounded-lg bg-white ring-1 ring-line hover:ring-line-strong focus-within:ring-2 focus-within:ring-gold transition">
       <span className="pl-3 text-ink-3">{label}:</span>
       <select
+        ref={selectRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={label}
@@ -657,7 +940,27 @@ function Pick({ label, value, onChange, options }: { label: string; value: strin
   );
 }
 
-function EventDetail({ event: e, d, onClose }: { event: AuditEvent; d: Described; onClose: () => void }) {
+function EventDetail({
+  event: e,
+  d,
+  onClose,
+  target,
+  onGo,
+  canGo,
+  related,
+  onOpenEvent,
+  onFilterPerson,
+}: {
+  event: AuditEvent;
+  d: Described;
+  onClose: () => void;
+  target: ReturnType<typeof targetOf>;
+  onGo: (t: NonNullable<ReturnType<typeof targetOf>>) => void;
+  canGo: (t: NonNullable<ReturnType<typeof targetOf>>) => boolean;
+  related: { e: AuditEvent; d: Described }[];
+  onOpenEvent: (id: string) => void;
+  onFilterPerson?: () => void;
+}) {
   const [raw, setRaw] = useState(false);
   const [copied, setCopied] = useState(false);
   const tone = TONES[d.tone];
@@ -671,7 +974,10 @@ function EventDetail({ event: e, d, onClose }: { event: AuditEvent; d: Described
     created_at: e.created_at,
     metadata: e.metadata,
   };
-  const details = Object.entries(e.metadata || {}).filter(([, v]) => v !== undefined && v !== null && v !== '' && typeof v !== 'object');
+  // Plain-language details: ids live in the raw record; the actor is already shown above.
+  const details = Object.entries(e.metadata || {})
+    .filter(([k, v]) => v !== undefined && v !== null && v !== '' && typeof v !== 'object' && !/(^id$|Id$|_id$)/.test(k) && k !== 'by')
+    .map(([k, v]) => [k, (k === 'from' || k === 'to') && TASK_STATUS[String(v)] ? TASK_STATUS[String(v)] : k === 'priority' ? capital(String(v)) : v] as const);
 
   const copy = async () => {
     try {
@@ -708,6 +1014,22 @@ function EventDetail({ event: e, d, onClose }: { event: AuditEvent; d: Described
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 py-5 space-y-5">
+        {target && canGo(target) && (
+          <button
+            onClick={() => onGo(target)}
+            className="w-full rounded-2xl bg-white ring-1 ring-line shadow-card p-4 flex items-center gap-3 text-left hover:ring-gold/50 hover:shadow-lift transition group"
+          >
+            <span className="w-10 h-10 rounded-xl bg-gold-50 text-gold-text flex items-center justify-center shrink-0">
+              {target.kind === 'topic' ? <MessagesSquare className="w-[18px] h-[18px]" /> : <Users className="w-[18px] h-[18px]" />}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11.5px] font-semibold text-ink-3">{target.kind === 'topic' ? 'Open the topic' : 'Open the group'}</span>
+              <span className="block text-[13.5px] font-semibold text-ink truncate">{target.label}</span>
+            </span>
+            <ArrowUpRight className="w-4 h-4 text-ink-3 group-hover:text-gold-text transition shrink-0" />
+          </button>
+        )}
+
         {d.note && <blockquote className="rounded-xl bg-white ring-1 ring-line px-4 py-3 text-[13.5px] text-ink-2 leading-relaxed border-l-[3px] border-l-gold">{d.note}</blockquote>}
 
         <div className="rounded-2xl bg-white ring-1 ring-line shadow-card p-4 flex items-center gap-3">
@@ -718,6 +1040,35 @@ function EventDetail({ event: e, d, onClose }: { event: AuditEvent; d: Described
           </div>
           {e.actor?.role && <span className="ml-auto text-[10.5px] font-bold px-1.5 py-0.5 rounded-md bg-canvas text-ink-2">{e.actor.role}</span>}
         </div>
+        {onFilterPerson && e.actor && (
+          <button onClick={onFilterPerson} className="-mt-3 w-full h-9 rounded-xl text-[12.5px] font-semibold text-ink-2 hover:bg-white hover:ring-1 hover:ring-line inline-flex items-center justify-center gap-1.5 transition">
+            <UserRound className="w-3.5 h-3.5" />
+            Everything {e.actor.full_name.split(' ')[0]} has done
+          </button>
+        )}
+
+        {related.length > 0 && (
+          <div>
+            <h3 className="text-[11px] font-bold uppercase tracking-wider text-ink-3 mb-2">Also on {target?.kind === 'group' ? 'this group' : 'this topic'}</h3>
+            <ol className="rounded-2xl bg-white ring-1 ring-line shadow-card divide-y divide-line">
+              {related.map(({ e: r, d: rd }) => (
+                <li key={r.id}>
+                  <button onClick={() => onOpenEvent(r.id)} className="w-full text-left flex items-start gap-3 px-4 py-2.5 hover:bg-canvas/70 transition">
+                    <span className="w-6 h-6 rounded-full shrink-0 mt-0.5 flex items-center justify-center" style={{ background: TONES[rd.tone].bg, color: TONES[rd.tone].fg }}>
+                      <rd.Icon className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[12.5px] text-ink-2 leading-snug line-clamp-2">
+                        <span className="font-semibold text-ink">{r.actor?.full_name || 'System'}</span> {rd.text}
+                      </span>
+                      <span className="block text-[11px] text-ink-3 tabular mt-0.5">{ago(r.created_at)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
 
         {details.length > 0 && (
           <div>

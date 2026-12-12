@@ -556,6 +556,13 @@ export class BBoxDataStore {
       topic.attachment_count = (topic.attachment_count || 0) + incoming.length;
       if (messageType === 'voice') {
         topic.has_voice = true;
+      } else {
+        // Shared documents are part of the record; voice notes are conversation, not files.
+        this.recordAuditEvent('FILE_SHARED', 'attachment', newMessage.attachments[0].id, {
+          fileName: newMessage.attachments.map((a) => a.file_name).join(', '),
+          count: newMessage.attachments.length,
+          topicId,
+        });
       }
     }
 
@@ -1020,6 +1027,13 @@ export class BBoxDataStore {
     };
 
     this.tasks.unshift(newTask);
+    this.recordAuditEvent('TASK_ASSIGNED', 'task', newTask.id, {
+      title,
+      topicId,
+      assignee: newTask.assignee?.full_name || 'someone',
+      priority,
+      ...(dueDate ? { due: dueDate } : {}),
+    });
 
     // Notify assignee
     this.notifications.unshift({
@@ -1042,7 +1056,17 @@ export class BBoxDataStore {
       throw new Error('Task not found');
     }
 
+    const from = task.status;
     task.status = status;
+    if (from !== status) {
+      this.recordAuditEvent('TASK_STATUS_CHANGED', 'task', taskId, {
+        title: task.title,
+        topicId: task.topic_id,
+        from,
+        to: status,
+        assignee: this.profiles.find((p) => p.id === task.assignee_id)?.full_name,
+      });
+    }
     if (status === 'completed') {
       task.completed_at = new Date().toISOString();
     } else {
