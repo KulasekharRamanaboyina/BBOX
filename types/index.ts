@@ -68,6 +68,16 @@ export interface Group {
   created_by: string;
   created_at: string;
   member_count?: number;
+  /** Group profile picture (data URL in demo mode, storage URL in production) */
+  avatar_url?: string;
+}
+
+export type GroupRole = 'admin' | 'member' | 'viewer';
+
+export interface GroupMember {
+  profile: Profile;
+  role_in_group: GroupRole;
+  joined_at: string;
 }
 
 export interface GroupMembership {
@@ -110,6 +120,12 @@ export interface Message {
   content: string;
   message_type: MessageType;
   is_pinned: boolean;
+  is_important?: boolean;
+  reply_to_id?: string | null;
+  reply_to_message_id?: string | null;
+  sticker_id?: string | null;
+  edited_at?: string | null;
+  reactions?: { emoji: string; user_ids: string[] }[];
   is_deleted: boolean;
   deleted_by?: string;
   deleted_at?: string;
@@ -136,6 +152,10 @@ export interface Attachment {
   created_at: string;
   uploader?: Profile;
   versions?: AttachmentVersion[];
+  // Join fields for the Files view
+  topic_title?: string;
+  group_id?: string;
+  group_name?: string;
 }
 
 export interface AttachmentVersion {

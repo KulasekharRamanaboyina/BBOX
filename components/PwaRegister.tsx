@@ -9,16 +9,22 @@ export function PwaRegister() {
   const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
-    // Register Service Worker
+    // Unregister Service Worker in development to prevent stale chunk hydration mismatches
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('/sw.js')
-        .then((reg) => {
-          console.log('[5MC BBOX PWA] Service Worker registered:', reg.scope);
-        })
-        .catch((err) => {
-          console.error('[5MC BBOX PWA] Service Worker registration failed:', err);
+      if (process.env.NODE_ENV !== 'production') {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.forEach((reg) => reg.unregister());
         });
+      } else {
+        navigator.serviceWorker
+          .register('/sw.js')
+          .then((reg) => {
+            console.log('[5MC BBOX PWA] Service Worker registered:', reg.scope);
+          })
+          .catch((err) => {
+            console.error('[5MC BBOX PWA] Service Worker registration failed:', err);
+          });
+      }
     }
 
     // Check if running in standalone mode (already installed)
@@ -67,18 +73,18 @@ export function PwaRegister() {
   if (!showInstallBanner || isInstalled) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 max-w-sm bg-[#0C1322] border border-amber-500/40 rounded-xl p-3.5 shadow-2xl flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-200">
+    <div className="fixed bottom-4 right-4 z-50 max-w-sm bg-[#FFFFFF] border border-amber-500/40 rounded-xl p-3.5 shadow-2xl flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-200">
       <div className="w-9 h-9 rounded-full bg-white p-0.5 ring-2 ring-amber-500/40 flex items-center justify-center shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/5m-collective-logo.png" alt="5MC BBOX" className="w-full h-full object-contain rounded-full" />
       </div>
 
       <div className="flex-1 min-w-0">
-        <h4 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
-          <Smartphone className="w-3.5 h-3.5 text-amber-400" />
+        <h4 className="text-xs font-bold text-[#0B1C30] flex items-center gap-1.5">
+          <Smartphone className="w-3.5 h-3.5 text-[#9A651B]" />
           <span>Install 5MC BBOX</span>
         </h4>
-        <p className="text-[10px] text-slate-400 truncate">
+        <p className="text-[10px] text-[#43474E] truncate">
           Add to Home Screen for fast, full-screen mobile access.
         </p>
       </div>
@@ -86,14 +92,14 @@ export function PwaRegister() {
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           onClick={handleInstallClick}
-          className="px-2.5 py-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] rounded-lg transition shadow-sm flex items-center gap-1"
+          className="px-2.5 py-1 bg-[#022448] hover:bg-[#1E3A5F] text-white font-bold text-[11px] rounded-lg transition shadow-sm flex items-center gap-1"
         >
           <Download className="w-3 h-3" />
           <span>Install</span>
         </button>
         <button
           onClick={() => setShowInstallBanner(false)}
-          className="p-1 text-slate-500 hover:text-slate-300 transition rounded"
+          className="p-1 text-[#74777F] hover:text-[#43474E] transition rounded"
         >
           <X className="w-3.5 h-3.5" />
         </button>

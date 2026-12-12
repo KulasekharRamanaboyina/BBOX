@@ -1,22 +1,32 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { bboxStore } from '@/lib/store';
+import { createClient } from '@/lib/supabase/client';
+import { BBoxRepository } from '@/lib/data/bbox-repository';
+import { useTopicRealtime } from '@/lib/realtime/useTopicRealtime';
 import { Header } from '@/components/Header';
 import { LeftRail } from '@/components/LeftRail';
 import { MiddleInbox } from '@/components/MiddleInbox';
 import { RightDiscussion } from '@/components/RightDiscussion';
 import { CreateGroupModal } from '@/components/Modals/CreateGroupModal';
+import { GroupInfoModal, GroupInfoTab } from '@/components/Groups/GroupInfoModal';
 import { CreateTopicModal } from '@/components/Modals/CreateTopicModal';
 import { TeamDirectoryModal } from '@/components/Modals/TeamDirectoryModal';
 import { EditProfileModal } from '@/components/Modals/EditProfileModal';
+import { PresenceProvider } from '@/lib/presence/PresenceProvider';
+import { StatusDialog } from '@/components/Presence/StatusDialog';
+import { UniversalSearchModal } from '@/components/Modals/UniversalSearchModal';
 import { ApprovalCentre } from '@/components/Workflows/ApprovalCentre';
+import { OffboardingSignoff } from '@/components/Workflows/OffboardingSignoff';
 import { MyActions } from '@/components/Workflows/MyActions';
 import { NotificationPanel } from '@/components/Workflows/NotificationPanel';
 import { ExecutiveDashboard } from '@/components/Admin/ExecutiveDashboard';
 import { AuditLogsHub } from '@/components/Admin/AuditLogsHub';
 import { FileLibrary } from '@/components/Admin/FileLibrary';
 import { OrgSettings } from '@/components/Admin/OrgSettings';
+import { uploadFileToStorage } from '@/lib/storage/client-uploads';
+import { validateUpload, normalizeMime, bucketForMime } from '@/lib/storage/file-rules';
 import {
   Group,
   Topic,
@@ -28,7 +38,15 @@ import {
   TaskItem,
   NotificationItem,
 } from '@/types';
-import { ShieldAlert, CheckCircle2, XCircle, FileText, Download, Mic, Image as ImageIcon } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
+
+// Not prefixed "bbox_" so the preference survives sign-out (which clears bbox_* keys)
+const SIDEBAR_PREF_KEY = 'bbox-ui:sidebar';
+
+const SMART_VIEW_HEADINGS: Record<string, string> = {
+  all_topics: 'All topics',
+  action_required: 'Needs attention',
+};
 
 export default function WorkspacePage() {
   const [currentUser, setCurrentUser] = useState(bboxStore.getCurrentUser());
@@ -36,6 +54,8 @@ export default function WorkspacePage() {
   const [groups, setGroups] = useState<Group[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [groupInfoTab, setGroupInfoTab] = useState<GroupInfoTab | null>(null);
+  const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [activeSmartView, setActiveSmartView] = useState<string | null>(null);
@@ -46,18 +66,81 @@ export default function WorkspacePage() {
   const [isTeamDirectoryOpen, setIsTeamDirectoryOpen] = useState(false);
   const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
   const [isNotificationPanelOpen, setIsNotificationPanelOpen] = useState(false);
+  const [isUniversalSearchOpen, setIsUniversalSearchOpen] = useState(false);
+  const [isWorkspacesDrawerOpen, setIsWorkspacesDrawerOpen] = useState(false);
 
-  // Mobile column navigation ('left' | 'middle' | 'right')
-  const [mobileTab, setMobileTab] = useState<'left' | 'middle' | 'right'>('middle');
+  // Desktop sidebar: collapsible to an icon rail; peeks open on hover while collapsed
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarPeek, setSidebarPeek] = useState(false);
+  const peekTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_PREF_KEY) === 'collapsed');
+  }, []);
+
+  const toggleSidebar = useCallback(() => {
+    if (peekTimer.current) window.clearTimeout(peekTimer.current);
+    setSidebarPeek(false);
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      window.localStorage.setItem(SIDEBAR_PREF_KEY, next ? 'collapsed' : 'expanded');
+      return next;
+    });
+  }, []);
+
+  const startPeek = () => {
+    if (!sidebarCollapsed) return;
+    if (peekTimer.current) window.clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => setSidebarPeek(true), 250);
+  };
+  const endPeek = () => {
+    if (peekTimer.current) window.clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(() => setSidebarPeek(false), 150);
+  };
+
+  // Realtime subscription for active topic messages
+  const { status: realtimeStatus } = useTopicRealtime({
+    topicId: selectedTopicId,
+    onNewMessage: (row) => {
+      const raw = row as Record<string, unknown>;
+      const senderId = String(raw.sender_id ?? '');
+      const senderProfile = profiles.find((p) => p.id === senderId);
+      const incoming: Message = {
+        ...(raw as unknown as Message),
+        sender: (raw.sender as Message['sender']) ?? senderProfile,
+      };
+      console.log('[RT_DIAG] D/E: page onNewMessage', { id: incoming.id, topicId: incoming.topic_id });
+      setMessages((prev) => (prev.some((m) => m.id === incoming.id) ? prev : [...prev, incoming]));
+    },
+    onReconnect: async () => {
+      if (!selectedTopicId) return;
+      try {
+        const supabase = createClient();
+        const repo = new BBoxRepository(supabase);
+        const fresh = await repo.listMessagesByTopic(selectedTopicId);
+        setMessages(fresh as Message[]);
+      } catch (err) {
+        console.error('Reconnect reconciliation error:', err);
+      }
+    },
+  });
+
+  // Mobile: show the topic list ('middle') or the open discussion ('right')
+  const [mobileTab, setMobileTab] = useState<'middle' | 'right'>('middle');
 
   // CEO Governance: Lifecycle requests state
   const [lifecycleRequests, setLifecycleRequests] = useState<EmployeeLifecycleRequest[]>([]);
   const [governanceFeedback, setGovernanceFeedback] = useState<string | null>(null);
 
-  // Phase 3 Official Workflows: Approvals, Tasks, Notifications
+  // Official Workflows: Approvals, Tasks, Notifications
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+
+  const showToast = useCallback((msg: string, ms = 3500) => {
+    setGovernanceFeedback(msg);
+    window.setTimeout(() => setGovernanceFeedback((cur) => (cur === msg ? null : cur)), ms);
+  }, []);
 
   // Load groups for current user role (HR isolation enforced!)
   const refreshWorkspace = () => {
@@ -69,7 +152,6 @@ export default function WorkspacePage() {
       const userGroups = bboxStore.getGroupsForCurrentUser();
       setGroups(userGroups);
 
-      // Refresh lifecycle requests & workflows
       setLifecycleRequests(bboxStore.getLifecycleRequests());
       setApprovals(bboxStore.getApprovalRequests());
       setTasks(bboxStore.getTasks());
@@ -113,8 +195,7 @@ export default function WorkspacePage() {
 
   const loadMessagesForTopic = (topicId: string) => {
     try {
-      const topicMessages = bboxStore.getMessagesForTopic(topicId);
-      setMessages(topicMessages);
+      setMessages(bboxStore.getMessagesForTopic(topicId));
     } catch (err: any) {
       setMessages([]);
     }
@@ -122,7 +203,66 @@ export default function WorkspacePage() {
 
   useEffect(() => {
     refreshWorkspace();
+
+    // Hydrate from authenticated Supabase session & BBoxRepository when signed in
+    const supabase = createClient();
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) return;
+      const repo = new BBoxRepository(supabase);
+      try {
+        const authGroups = await repo.listAuthorizedGroups();
+        if (authGroups.length > 0) {
+          setGroups(authGroups as Group[]);
+          setSelectedGroupId(authGroups[0].id);
+          const authTopics = await repo.listTopicsByGroup(authGroups[0].id);
+          setTopics(authTopics as Topic[]);
+          if (authTopics.length > 0) {
+            const urlTopicId =
+              typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('topic') : null;
+            const restored = urlTopicId
+              ? authTopics.find((t) => t.id === urlTopicId) ?? authTopics[0]
+              : authTopics[0];
+            setSelectedTopicId(restored.id);
+            if (urlTopicId && restored.id === urlTopicId) {
+              setMobileTab('right');
+            }
+            const authMsgs = await repo.listMessagesByTopic(restored.id);
+            setMessages(authMsgs as Message[]);
+          }
+        }
+      } catch (err) {
+        console.error('Supabase workspace sync error:', err);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Global keyboard shortcut: Ctrl/⌘ + K opens search
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsUniversalSearchOpen(true);
+      }
+      // Ctrl/⌘ + B toggles the sidebar (ignored while typing)
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b' && !typing) {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleSidebar]);
+
+  // Close the navigation drawer with Escape
+  useEffect(() => {
+    if (!isWorkspacesDrawerOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setIsWorkspacesDrawerOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isWorkspacesDrawerOpen]);
 
   // Role Switcher Handler
   const handleRoleSwitch = (role: OrgRole) => {
@@ -130,14 +270,12 @@ export default function WorkspacePage() {
       bboxStore.switchRole(role);
       setActiveSmartView(null);
       refreshWorkspace();
-      setGovernanceFeedback(`Switched to authenticated profile: ${role}`);
-      setTimeout(() => setGovernanceFeedback(null), 3500);
+      showToast(`Switched to ${role} view`);
     } catch (err: any) {
       alert(err.message);
     }
   };
 
-  // Group Selection
   const handleSelectGroup = (groupId: string) => {
     setSelectedGroupId(groupId);
     setActiveSmartView(null);
@@ -145,93 +283,193 @@ export default function WorkspacePage() {
     setMobileTab('middle');
   };
 
-  // Smart View Selection
+  const collectTopics = (filter?: (t: Topic) => boolean) => {
+    const out: Topic[] = [];
+    groups.forEach((g) => {
+      try {
+        const list = bboxStore.getTopicsForGroup(g.id);
+        out.push(...(filter ? list.filter(filter) : list));
+      } catch {}
+    });
+    return out;
+  };
+
+  const needsAttention = (t: Topic) => t.status === 'pending_approval' || t.priority === 'urgent';
+
   const handleSelectSmartView = (view: string) => {
     setActiveSmartView(view);
     setMobileTab('middle');
 
-    if (view === 'all_topics') {
-      try {
-        const allAccessibleTopics: Topic[] = [];
-        groups.forEach((g) => {
-          try {
-            allAccessibleTopics.push(...bboxStore.getTopicsForGroup(g.id));
-          } catch {}
-        });
-        setTopics(allAccessibleTopics);
-        if (allAccessibleTopics.length > 0) {
-          setSelectedTopicId(allAccessibleTopics[0].id);
-          loadMessagesForTopic(allAccessibleTopics[0].id);
-        }
-      } catch (e) {}
-    } else if (view === 'action_required') {
-      try {
-        const actionTopics: Topic[] = [];
-        groups.forEach((g) => {
-          try {
-            const list = bboxStore.getTopicsForGroup(g.id).filter((t) => t.status === 'pending_approval' || t.priority === 'urgent');
-            actionTopics.push(...list);
-          } catch {}
-        });
-        setTopics(actionTopics);
-        if (actionTopics.length > 0) {
-          setSelectedTopicId(actionTopics[0].id);
-          loadMessagesForTopic(actionTopics[0].id);
-        }
-      } catch (e) {}
+    if (view === 'all_topics' || view === 'action_required') {
+      const list = collectTopics(view === 'action_required' ? needsAttention : undefined);
+      setTopics(list);
+      if (list.length > 0) {
+        setSelectedTopicId(list[0].id);
+        loadMessagesForTopic(list[0].id);
+      } else {
+        setSelectedTopicId(null);
+        setMessages([]);
+      }
     }
   };
 
-  // Topic Selection
   const handleSelectTopic = (topicId: string) => {
     setSelectedTopicId(topicId);
     loadMessagesForTopic(topicId);
     setMobileTab('right');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('topic', topicId);
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
-  // Send Message
-  const handleSendMessage = (
+  const navigateToTopic = (topicId: string) => {
+    setActiveSmartView(null);
+    handleSelectTopic(topicId);
+  };
+
+  /** Open a topic from anywhere (e.g. the team directory), switching to its group first. */
+  const openTopicAnywhere = (topicId: string) => {
+    for (const g of groups) {
+      try {
+        const list = bboxStore.getTopicsForGroup(g.id);
+        if (list.some((t) => t.id === topicId)) {
+          setSelectedGroupId(g.id);
+          setActiveSmartView(null);
+          setTopics(list);
+          handleSelectTopic(topicId);
+          return;
+        }
+      } catch {}
+    }
+  };
+
+  const handleSendMessage = async (
     content: string,
     type: Message['message_type'] = 'text',
-    attachment?: Partial<Attachment>
-  ) => {
-    if (!selectedTopicId) return;
+    attachment?: Partial<Attachment>,
+    replyToId?: string | null
+  ): Promise<boolean> => {
+    if (!selectedTopicId) return false;
 
     try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      console.log('[RT_DIAG] A: handleSendMessage', { hasUser: !!user, selectedTopicId });
+      if (user) {
+        const repo = new BBoxRepository(supabase);
+        const saved = await repo.sendMessage({
+          topicId: selectedTopicId,
+          senderId: user.id,
+          content,
+          messageType: type,
+          replyToId: replyToId ?? null,
+        });
+        console.log('[RT_DIAG] A: DB inserted', { id: saved.id, topicId: saved.topic_id });
+        setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved as Message]));
+        return true;
+      }
+
       bboxStore.sendMessage(selectedTopicId, content, type, attachment);
       loadMessagesForTopic(selectedTopicId);
-      // Update middle list preview
-      if (selectedGroupId) {
+      if (selectedGroupId && !activeSmartView) {
         loadTopicsForGroup(selectedGroupId);
       }
+      return true;
     } catch (err: any) {
-      alert(err.message);
+      console.log('[RT_DIAG] A: sendMessage FAILED', {
+        code: err?.code,
+        message: err?.message,
+        details: err?.details,
+        hint: err?.hint,
+      });
+      return false;
     }
   };
 
-  // Update Topic Status
+  /**
+   * Sends real files chosen by the user.
+   * Signed in: uploads to the private Supabase bucket, then saves the message + attachment rows.
+   * Demo mode (auth bypass): keeps the file in this browser session via an object URL.
+   */
+  const handleSendFiles = async (
+    files: File[],
+    caption: string,
+    replyToId?: string | null
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!selectedTopicId || files.length === 0) return { ok: false, error: 'Pick a topic first.' };
+    const invalid = files.map(validateUpload).find(Boolean);
+    if (invalid) return { ok: false, error: invalid };
+
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user) {
+        const uploaded = await Promise.all(files.map((f) => uploadFileToStorage(supabase, f, selectedTopicId)));
+        const repo = new BBoxRepository(supabase);
+        const saved = await repo.sendMessageWithAttachments({
+          topicId: selectedTopicId,
+          senderId: user.id,
+          content: caption,
+          replyToId: replyToId ?? null,
+          files: uploaded,
+        });
+        setMessages((prev) => (prev.some((m) => m.id === saved.id) ? prev : [...prev, saved as Message]));
+        return { ok: true };
+      }
+
+      bboxStore.sendMessage(
+        selectedTopicId,
+        caption,
+        'attachment',
+        files.map((f) => {
+          const mime = normalizeMime(f);
+          return {
+            file_name: f.name,
+            file_size: f.size,
+            mime_type: mime,
+            storage_path: URL.createObjectURL(f),
+            bucket_name: bucketForMime(mime),
+          };
+        })
+      );
+      loadMessagesForTopic(selectedTopicId);
+      if (selectedGroupId && !activeSmartView) loadTopicsForGroup(selectedGroupId);
+      return { ok: true };
+    } catch (err: any) {
+      console.error('Attachment send failed:', err);
+      return { ok: false, error: err?.message || "Your files couldn't be sent. Please try again." };
+    }
+  };
+
   const handleUpdateTopicStatus = (status: Topic['status']) => {
     if (!selectedTopicId) return;
-    const topic = topics.find((t) => t.id === selectedTopicId);
-    if (topic) {
-      topic.status = status;
-      setTopics([...topics]);
-    }
+    setTopics((prev) => prev.map((t) => (t.id === selectedTopicId ? { ...t, status } : t)));
   };
 
-  // Verified CEO Approval Actions (Requirement #8)
-  const handleCeoVerifyOffboard = (requestId: string, approve: boolean) => {
+  // Verified CEO Approval Actions
+  const handleCeoVerifyOffboard = (requestId: string, approve: boolean, notes?: string): boolean => {
     try {
-      bboxStore.verifyCeoApproval(requestId, approve, approve ? 'Verified and confirmed by Founder & CEO' : 'Rejected by CEO');
+      const req = bboxStore.verifyCeoApproval(requestId, approve, notes);
+      const name = profiles.find((p) => p.id === req.target_user_id)?.full_name || 'The team member';
       setLifecycleRequests(bboxStore.getLifecycleRequests());
-      setGovernanceFeedback(
+      setProfiles(bboxStore.getAllProfiles());
+      showToast(
         approve
-          ? 'OFFBOARDING VERIFIED: Target profile deactivated with immutable CEO audit log.'
-          : 'OFFBOARDING REJECTED: Request discarded.'
+          ? `${name} has been offboarded. The decision is saved to the activity log.`
+          : `Request declined. ${name} keeps their access.`,
+        4000
       );
-      setTimeout(() => setGovernanceFeedback(null), 4000);
+      return true;
     } catch (err: any) {
-      alert(err.message);
+      showToast(err?.message || 'Could not save the decision. Please try again.', 4000);
+      return false;
     }
   };
 
@@ -239,301 +477,271 @@ export default function WorkspacePage() {
   const selectedTopic = topics.find((t) => t.id === selectedTopicId) || null;
   const pendingCeoRequests = lifecycleRequests.filter((r) => r.status === 'pending_ceo_approval');
 
-  return (
-    <div className="h-screen w-screen bg-[#070B14] text-slate-100 flex flex-col font-sans overflow-hidden">
-      {/* Top Header */}
-      <Header
-        currentUser={currentUser}
-        profiles={profiles}
-        onRoleSwitch={handleRoleSwitch}
-        pendingCeoApprovalsCount={pendingCeoRequests.length}
-        unreadNotificationsCount={notifications.filter((n) => !n.read).length}
-        onOpenNotifications={() => setIsNotificationPanelOpen(!isNotificationPanelOpen)}
-        onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
-        onOpenEditProfile={() => setIsEditProfileOpen(true)}
-        onSearchClick={() => alert('Global Search: Press Enter to filter topics by subject line or attachment.')}
-      />
+  // Sidebar badge counts (derived from real data)
+  const attentionCount = useMemo(
+    () => collectTopics(needsAttention).length,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groups, topics]
+  );
+  const approvalsCount = approvals.filter((a) => a.status === 'pending').length;
+  const tasksCount = tasks.filter((t) => t.assignee_id === currentUser.id && t.status !== 'completed').length;
 
-      {/* Notification Flyout Panel */}
+  const groupStats = useMemo(() => {
+    const out: Record<string, { open: number; attention: number }> = {};
+    groups.forEach((g) => {
+      try {
+        const list = bboxStore.getTopicsForGroup(g.id).filter((t) => t.status !== 'resolved' && t.status !== 'closed');
+        out[g.id] = { open: list.length, attention: list.filter(needsAttention).length };
+      } catch {}
+    });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groups, topics]);
+
+  const railProps = {
+    groupStats,
+    groups,
+    allOrgGroups: groups,
+    selectedGroupId,
+    activeSmartView,
+    currentUser,
+    pendingCeoApprovalsCount: pendingCeoRequests.length,
+    attentionCount,
+    approvalsCount,
+    tasksCount,
+    staffCount: profiles.length,
+  };
+
+  const renderSmartView = () => {
+    switch (activeSmartView) {
+      case 'ceo_approvals':
+        return (
+          <OffboardingSignoff
+            requests={lifecycleRequests}
+            currentUser={currentUser}
+            tasks={tasks}
+            approvals={approvals}
+            onDecide={handleCeoVerifyOffboard}
+          />
+        );
+      case 'approval_centre':
+        return (
+          <ApprovalCentre approvals={approvals} currentUser={currentUser} onRefresh={refreshWorkspace} onNavigateToTopic={navigateToTopic} />
+        );
+      case 'my_actions':
+        return <MyActions tasks={tasks} currentUser={currentUser} onRefresh={refreshWorkspace} onNavigateToTopic={navigateToTopic} />;
+      case 'executive_dashboard':
+        return (
+          <ExecutiveDashboard
+            currentUser={currentUser}
+            topics={topics}
+            approvals={approvals}
+            onNavigateToTopic={navigateToTopic}
+            onNavigateToApprovals={() => setActiveSmartView('approval_centre')}
+          />
+        );
+      case 'audit_logs':
+        return <AuditLogsHub currentUser={currentUser} />;
+      case 'file_library':
+      case 'shared_files':
+        return <FileLibrary currentUser={currentUser} onOpenTopic={openTopicAnywhere} />;
+      case 'org_settings':
+        return <OrgSettings currentUser={currentUser} />;
+      default:
+        return null;
+    }
+  };
+
+  const smartPanel = renderSmartView();
+
+  return (
+    <PresenceProvider currentUser={currentUser} profiles={profiles}>
+    <div className="h-[100dvh] w-screen bg-canvas text-ink flex font-sans overflow-hidden">
+      {/* Persistent, collapsible sidebar on large screens.
+          The outer box reserves the rail's width; while peeking, the expanded
+          rail overlays the content instead of pushing it. */}
+      <div
+        className={`hidden lg:block relative shrink-0 transition-[width] duration-200 ease-out ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-[268px]'
+        }`}
+        onMouseEnter={startPeek}
+        onMouseLeave={endPeek}
+        onFocusCapture={startPeek}
+        onBlurCapture={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node)) endPeek();
+        }}
+      >
+        <div className="absolute inset-y-0 left-0 z-40 flex">
+          <LeftRail
+            {...railProps}
+            collapsed={sidebarCollapsed && !sidebarPeek}
+            peeking={sidebarCollapsed && sidebarPeek}
+            onToggleCollapse={toggleSidebar}
+            onSelectGroup={(id) => {
+              handleSelectGroup(id);
+              setSidebarPeek(false);
+            }}
+            onSelectSmartView={(view) => {
+              handleSelectSmartView(view);
+              setSidebarPeek(false);
+            }}
+            onOpenCreateGroup={() => setIsCreateGroupOpen(true)}
+            onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
+            onOpenProfile={() => setIsStatusOpen(true)}
+          />
+        </div>
+      </div>
+
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <Header
+          onOpenWorkspaces={() => setIsWorkspacesDrawerOpen(true)}
+          currentUser={currentUser}
+          profiles={profiles}
+          onRoleSwitch={handleRoleSwitch}
+          pendingCeoApprovalsCount={pendingCeoRequests.length}
+          unreadNotificationsCount={notifications.filter((n) => !n.read).length}
+          onOpenNotifications={() => setIsNotificationPanelOpen(!isNotificationPanelOpen)}
+          onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
+          onOpenEditProfile={() => setIsEditProfileOpen(true)}
+          onOpenStatus={() => setIsStatusOpen(true)}
+          onSearchClick={() => setIsUniversalSearchOpen(true)}
+        />
+
+        <div className="flex-1 flex overflow-hidden">
+          {smartPanel ?? (
+            <>
+              <div
+                className={`${mobileTab === 'middle' ? 'flex' : 'hidden'} md:flex w-full md:w-[340px] xl:w-[380px] shrink-0`}
+              >
+                <MiddleInbox
+                  topics={topics}
+                  selectedTopicId={selectedTopicId}
+                  selectedGroup={activeSmartView ? null : selectedGroup}
+                  heading={activeSmartView ? SMART_VIEW_HEADINGS[activeSmartView] : undefined}
+                  currentUser={currentUser}
+                  onSelectTopic={handleSelectTopic}
+                  onOpenCreateTopic={() => setIsCreateTopicOpen(true)}
+                  onOpenGroupInfo={(tab) => setGroupInfoTab(tab)}
+                />
+              </div>
+
+              <div className={`${mobileTab === 'right' ? 'flex' : 'hidden'} md:flex flex-1 min-w-0`}>
+                <RightDiscussion
+                  topic={selectedTopic}
+                  messages={messages}
+                  currentUser={currentUser}
+                  onSendMessage={handleSendMessage}
+                onSendFiles={handleSendFiles}
+                  onMessageDeleted={(updated) => {
+                    setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
+                  }}
+                  onUpdateTopicStatus={handleUpdateTopicStatus}
+                  onBack={() => setMobileTab('middle')}
+                />
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
       {isNotificationPanelOpen && (
         <NotificationPanel
           notifications={notifications}
           onClose={() => setIsNotificationPanelOpen(false)}
           onRefresh={refreshWorkspace}
-          onNavigateToTopic={(tid) => {
-            setActiveSmartView(null);
-            setSelectedTopicId(tid);
-            loadMessagesForTopic(tid);
-            setMobileTab('right');
+          onNavigateToTopic={navigateToTopic}
+        />
+      )}
+
+      {/* Mobile / tablet navigation drawer */}
+      {isWorkspacesDrawerOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          <div className="fixed inset-0 bg-ink/40 animate-fade-in" onClick={() => setIsWorkspacesDrawerOpen(false)} />
+          <div className="relative z-10 h-full flex shadow-pop animate-slide-in-left">
+            <LeftRail
+              {...railProps}
+              onClose={() => setIsWorkspacesDrawerOpen(false)}
+              onSelectGroup={(groupId) => {
+                handleSelectGroup(groupId);
+                setIsWorkspacesDrawerOpen(false);
+              }}
+              onSelectSmartView={(view) => {
+                handleSelectSmartView(view);
+                setIsWorkspacesDrawerOpen(false);
+              }}
+              onOpenCreateGroup={() => {
+                setIsCreateGroupOpen(true);
+                setIsWorkspacesDrawerOpen(false);
+              }}
+              onOpenTeamDirectory={() => {
+                setIsTeamDirectoryOpen(true);
+                setIsWorkspacesDrawerOpen(false);
+              }}
+              onOpenProfile={() => {
+                setIsStatusOpen(true);
+                setIsWorkspacesDrawerOpen(false);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Toast */}
+      {governanceFeedback && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md animate-slide-up" role="status">
+          <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-ink text-white shadow-pop text-sm">
+            <CheckCircle2 className="w-5 h-5 text-gold shrink-0" />
+            <span className="flex-1">{governanceFeedback}</span>
+            <button
+              onClick={() => setGovernanceFeedback(null)}
+              aria-label="Dismiss"
+              className="w-7 h-7 rounded-lg flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Global Modals */}
+      <UniversalSearchModal
+        isOpen={isUniversalSearchOpen}
+        onClose={() => setIsUniversalSearchOpen(false)}
+        topics={topics}
+        messages={messages}
+        onSelectTopic={(topicId) => {
+          setIsUniversalSearchOpen(false);
+          navigateToTopic(topicId);
+        }}
+      />
+
+      {groupInfoTab && selectedGroupId && (
+        <GroupInfoModal
+          key={selectedGroupId}
+          groupId={selectedGroupId}
+          initialTab={groupInfoTab}
+          currentUser={currentUser}
+          onClose={() => setGroupInfoTab(null)}
+          onChanged={() => {
+            const next = bboxStore.getGroupsForCurrentUser();
+            if (!next.some((g) => g.id === selectedGroupId)) {
+              // You removed yourself from a private group: leave it.
+              setGroupInfoTab(null);
+              refreshWorkspace();
+              return;
+            }
+            setGroups(next);
           }}
         />
       )}
 
-      {/* Governance Feedback Banner */}
-      {governanceFeedback && (
-        <div className="bg-amber-950/90 border-b border-amber-800/80 px-4 py-1.5 text-xs text-amber-200 flex items-center justify-between font-mono animate-in slide-in-from-top-2 duration-150 z-30">
-          <span>{governanceFeedback}</span>
-          <button onClick={() => setGovernanceFeedback(null)} className="text-amber-400 hover:text-white">
-            ×
-          </button>
-        </div>
-      )}
-
-      {/* Mobile Tab Navigation */}
-      <div className="md:hidden flex items-center justify-around bg-[#0A0F1D] border-b border-[#1E293B] text-xs py-2">
-        <button
-          onClick={() => setMobileTab('left')}
-          className={`px-3 py-1 rounded ${mobileTab === 'left' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400'}`}
-        >
-          Workspaces
-        </button>
-        <button
-          onClick={() => setMobileTab('middle')}
-          className={`px-3 py-1 rounded ${mobileTab === 'middle' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400'}`}
-        >
-          Topics ({topics.length})
-        </button>
-        <button
-          onClick={() => setMobileTab('right')}
-          className={`px-3 py-1 rounded ${mobileTab === 'right' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-400'}`}
-        >
-          Discussion
-        </button>
-      </div>
-
-      {/* Main 3-Column Workspace */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Column 1: Left Rail (Groups & Executive Tools) */}
-        <div className={`${mobileTab === 'left' ? 'flex w-full' : 'hidden'} md:flex shrink-0`}>
-          <LeftRail
-            groups={groups}
-            allOrgGroups={bboxStore.getGroupsForCurrentUser()}
-            selectedGroupId={selectedGroupId}
-            activeSmartView={activeSmartView}
-            currentUser={currentUser}
-            onSelectGroup={handleSelectGroup}
-            onSelectSmartView={handleSelectSmartView}
-            onOpenCreateGroup={() => setIsCreateGroupOpen(true)}
-            onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
-            pendingCeoApprovalsCount={pendingCeoRequests.length}
-          />
-        </div>
-
-        {/* View Switcher: Normal Middle/Right vs Smart View Special Panels */}
-        {activeSmartView === 'ceo_approvals' ? (
-          /* CEO Governance Approvals Special View */
-          <div className="flex-1 bg-[#090E18] p-6 overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between border-b border-[#1E293B] pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-100">CEO Governance Approvals (Requirement #8)</h2>
-                <p className="text-xs text-slate-400">
-                  Verified executive approval queue: Employee removals requested by HR or HOD remain pending until signed off here.
-                </p>
-              </div>
-              <span className="text-xs font-mono px-2.5 py-1 rounded bg-amber-950 text-amber-300 border border-amber-800">
-                {pendingCeoRequests.length} Pending Verification
-              </span>
-            </div>
-
-            {lifecycleRequests.length === 0 ? (
-              <p className="text-xs text-slate-500">No offboarding requests in queue.</p>
-            ) : (
-              <div className="space-y-3">
-                {lifecycleRequests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="p-4 rounded-xl bg-[#0C1322] border border-[#1E293B] space-y-3 max-w-2xl"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-200 text-sm">
-                          {req.target_user?.full_name}
-                        </span>
-                        <span className="text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-slate-800 text-slate-300">
-                          {req.target_user?.role}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold uppercase ${
-                          req.status === 'pending_ceo_approval'
-                            ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                            : req.status === 'approved'
-                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                            : 'bg-rose-950 text-rose-300 border border-rose-800'
-                        }`}
-                      >
-                        {req.status.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      <strong className="text-slate-400">Documented Reason:</strong> {req.reason}
-                    </p>
-
-                    <p className="text-[11px] text-slate-400 font-mono">
-                      Requested by {req.requester?.full_name} ({req.requester?.role}) on{' '}
-                      {new Date(req.created_at).toLocaleDateString()}
-                    </p>
-
-                    {req.status === 'pending_ceo_approval' && currentUser.role === 'CEO' && (
-                      <div className="flex items-center gap-2 pt-2 border-t border-[#1E293B]">
-                        <button
-                          onClick={() => handleCeoVerifyOffboard(req.id, true)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium rounded-lg shadow-sm transition"
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Verify & Deactivate Profile</span>
-                        </button>
-                        <button
-                          onClick={() => handleCeoVerifyOffboard(req.id, false)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 text-xs font-medium rounded-lg transition"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          <span>Reject Request</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : activeSmartView === 'shared_files' ? (
-          /* Shared Files & Media Hub Special View */
-          <div className="flex-1 bg-[#090E18] p-6 overflow-y-auto space-y-4">
-            <div className="border-b border-[#1E293B] pb-4">
-              <h2 className="text-lg font-bold text-slate-100">Centralized Document & Media Library</h2>
-              <p className="text-xs text-slate-400">
-                Official documents, 4K VFX previews, and voice note briefings referenced across all topics.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-w-4xl">
-              <div className="p-3.5 rounded-xl bg-[#0C1322] border border-[#1E293B] flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-lg bg-emerald-500/10 text-emerald-400 font-mono text-xs font-bold">
-                    XLSX
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-semibold text-slate-200">BKC_Server_Farm_Capex_Financial_Model_Q3.xlsx</h4>
-                    <p className="text-[10px] text-slate-400 font-mono">2.4 MB • Topic: Bandra Expansion • Rohan Verma (HOD)</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => alert('Authorized download simulated for financial spreadsheet')}
-                  className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-[#0C1322] border border-[#1E293B] flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-lg bg-amber-500/10 text-amber-400 font-mono text-xs font-bold">
-                    WEBM
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-semibold text-slate-200">voice_note_shot_42_geometry_cache.webm</h4>
-                    <p className="text-[10px] text-slate-400 font-mono">48s Audio Brief • Topic: Diwali VFX • Vikram Malhotra</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => alert('Authorized audio stream simulated')}
-                  className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : activeSmartView === 'approval_centre' ? (
-          /* Approval Centre View */
-          <ApprovalCentre
-            approvals={approvals}
-            currentUser={currentUser}
-            onRefresh={refreshWorkspace}
-            onNavigateToTopic={(tid) => {
-              setActiveSmartView(null);
-              setSelectedTopicId(tid);
-              loadMessagesForTopic(tid);
-              setMobileTab('right');
-            }}
-          />
-        ) : activeSmartView === 'my_actions' ? (
-          /* My Actions View */
-          <MyActions
-            tasks={tasks}
-            currentUser={currentUser}
-            onRefresh={refreshWorkspace}
-            onNavigateToTopic={(tid) => {
-              setActiveSmartView(null);
-              setSelectedTopicId(tid);
-              loadMessagesForTopic(tid);
-              setMobileTab('right');
-            }}
-          />
-        ) : activeSmartView === 'executive_dashboard' ? (
-          /* Executive Dashboard View */
-          <ExecutiveDashboard
-            currentUser={currentUser}
-            topics={topics}
-            approvals={approvals}
-            onNavigateToTopic={(tid) => {
-              setActiveSmartView(null);
-              setSelectedTopicId(tid);
-              loadMessagesForTopic(tid);
-              setMobileTab('right');
-            }}
-            onNavigateToApprovals={() => setActiveSmartView('approval_centre')}
-          />
-        ) : activeSmartView === 'audit_logs' ? (
-          /* Audit Logs Hub View */
-          <AuditLogsHub currentUser={currentUser} />
-        ) : activeSmartView === 'file_library' ? (
-          /* File Library & Versions View */
-          <FileLibrary currentUser={currentUser} />
-        ) : activeSmartView === 'org_settings' ? (
-          /* Organisation Settings & Retention View */
-          <OrgSettings currentUser={currentUser} />
-        ) : (
-          /* Normal 3-Column: Middle Column + Right Column */
-          <>
-            {/* Column 2: Middle Column (Topic-Wise Thread Inbox) */}
-            <div className={`${mobileTab === 'middle' ? 'flex w-full' : 'hidden'} md:flex shrink-0`}>
-              <MiddleInbox
-                topics={topics}
-                selectedTopicId={selectedTopicId}
-                selectedGroup={selectedGroup}
-                currentUser={currentUser}
-                onSelectTopic={handleSelectTopic}
-                onOpenCreateTopic={() => setIsCreateTopicOpen(true)}
-              />
-            </div>
-
-            {/* Column 3: Right Column (Focused Topic Discussion & File Hub) */}
-            <div className={`${mobileTab === 'right' ? 'flex w-full' : 'hidden'} md:flex flex-1 min-w-0`}>
-              <RightDiscussion
-                topic={selectedTopic}
-                messages={messages}
-                currentUser={currentUser}
-                onSendMessage={handleSendMessage}
-                onMessageDeleted={(updated) => {
-                  setMessages(messages.map((m) => (m.id === updated.id ? updated : m)));
-                }}
-                onUpdateTopicStatus={handleUpdateTopicStatus}
-              />
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Global Modals */}
       <CreateGroupModal
         isOpen={isCreateGroupOpen}
         onClose={() => setIsCreateGroupOpen(false)}
         onGroupCreated={(newGroup) => {
           refreshWorkspace();
           handleSelectGroup(newGroup.id);
+          showToast(`Group "${newGroup.name.replace(/^#/, '')}" created`);
         }}
       />
 
@@ -543,10 +751,9 @@ export default function WorkspacePage() {
         groups={groups}
         defaultGroupId={selectedGroupId || undefined}
         onTopicCreated={(newTopic) => {
-          if (selectedGroupId) {
-            loadTopicsForGroup(selectedGroupId);
-          }
+          setTopics((prev) => (prev.some((t) => t.id === newTopic.id) ? prev : [newTopic, ...prev]));
           handleSelectTopic(newTopic.id);
+          showToast('Topic created');
         }}
       />
 
@@ -555,6 +762,8 @@ export default function WorkspacePage() {
         onClose={() => setIsTeamDirectoryOpen(false)}
         profiles={profiles}
         onProfilesChanged={() => refreshWorkspace()}
+        onOpenTopic={openTopicAnywhere}
+        onEditProfile={() => setIsEditProfileOpen(true)}
       />
 
       <EditProfileModal
@@ -564,8 +773,13 @@ export default function WorkspacePage() {
         onProfileUpdated={(updated) => {
           setCurrentUser(updated);
           refreshWorkspace();
+          showToast('Profile updated');
         }}
+        onOpenStatus={() => setIsStatusOpen(true)}
       />
+
+      <StatusDialog open={isStatusOpen} onClose={() => setIsStatusOpen(false)} onEditProfile={() => setIsEditProfileOpen(true)} />
     </div>
+    </PresenceProvider>
   );
 }

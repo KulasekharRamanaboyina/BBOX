@@ -44,14 +44,14 @@ export function VoiceRecorder({ onSendVoiceNote, onCancel }: VoiceRecorderProps)
   };
 
   return (
-    <div className="flex items-center justify-between gap-3 bg-[#0C1220] border border-red-900/60 rounded-xl px-4 py-2.5 w-full select-none shadow-lg animate-in fade-in duration-150">
+    <div className="flex items-center justify-between gap-3 bg-[#FFFFFF] border border-red-900/60 rounded-xl px-4 py-2.5 w-full select-none shadow-lg animate-in fade-in duration-150">
       {/* Live Recording Indicator */}
       <div className="flex items-center gap-2.5">
         <div className="relative flex items-center justify-center">
           <span className="w-3 h-3 rounded-full bg-rose-500 animate-ping absolute"></span>
           <span className="w-2.5 h-2.5 rounded-full bg-rose-600 relative"></span>
         </div>
-        <span className="text-xs font-mono font-bold text-rose-400">
+        <span className="text-xs font-mono font-bold text-[#BA1A1A]">
           REC {formatTimer(seconds)}
         </span>
       </div>
@@ -71,7 +71,7 @@ export function VoiceRecorder({ onSendVoiceNote, onCancel }: VoiceRecorderProps)
       <div className="flex items-center gap-2">
         <button
           onClick={onCancel}
-          className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-400 transition"
+          className="p-1.5 rounded-lg bg-[#EFF4FF] hover:bg-slate-700 text-[#43474E] hover:text-[#BA1A1A] transition"
           title="Discard Voice Note"
         >
           <Trash2 className="w-4 h-4" />
@@ -79,7 +79,7 @@ export function VoiceRecorder({ onSendVoiceNote, onCancel }: VoiceRecorderProps)
 
         <button
           onClick={handleSend}
-          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold shadow-md shadow-amber-500/20 transition"
+          className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#022448] hover:bg-[#1E3A5F] text-white text-xs font-semibold shadow-md shadow-amber-500/20 transition"
         >
           <Send className="w-3.5 h-3.5" />
           <span>Send Audio</span>

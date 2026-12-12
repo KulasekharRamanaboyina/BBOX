@@ -4,34 +4,99 @@ import {
   Paperclip,
   Image as ImageIcon,
   Mic,
-  Send,
-  MoreVertical,
+  SendHorizontal,
   Pin,
   Smile,
   Copy,
   Trash2,
-  FileText,
-  Download,
   ShieldAlert,
-  Check,
-  Clock,
-  Layers,
+  Reply,
+  X,
+  ArrowLeft,
   ChevronDown,
+  MessagesSquare,
+  Lock,
+  Check,
 } from 'lucide-react';
 import { Topic, Message, Profile, Attachment } from '@/types';
 import { VoiceNotePlayer } from './VoiceNotePlayer';
 import { VoiceRecorder } from './VoiceRecorder';
-import { AiBriefingModal } from './Modals/AiBriefingModal';
+import { TopicSummaryPanel } from './Workflows/TopicSummaryPanel';
 import { DeleteMessageAuditModal } from './Modals/DeleteMessageAuditModal';
 import { ImageLightboxModal } from './Modals/ImageLightboxModal';
+import { EmojiStickerPicker, QUICK_REACTIONS, BBoxSticker } from './EmojiStickerPicker';
+import { Avatar } from './ui/Avatar';
+import { AttachmentImage, AttachmentFile, fileVisual } from './AttachmentView';
+import {
+  ACCEPT_ALL,
+  ACCEPT_IMAGES,
+  MAX_FILES_PER_MESSAGE,
+  formatBytes,
+  isImageMime,
+  normalizeMime,
+  validateUpload,
+} from '@/lib/storage/file-rules';
+import { STATUS_META } from './MiddleInbox';
 
 interface RightDiscussionProps {
   topic: Topic | null;
   messages: Message[];
   currentUser: Profile;
-  onSendMessage: (content: string, type?: Message['message_type'], attachment?: Partial<Attachment>) => void;
+  onSendMessage: (
+    content: string,
+    type?: Message['message_type'],
+    attachment?: Partial<Attachment>,
+    replyToId?: string | null
+  ) => Promise<boolean> | boolean | void;
   onMessageDeleted: (updatedMessage: Message) => void;
   onUpdateTopicStatus: (status: Topic['status']) => void;
+  onBack?: () => void;
+  /** Sends real files (with optional caption). Resolves with an error message on failure. */
+  onSendFiles?: (
+    files: File[],
+    caption: string,
+    replyToId?: string | null
+  ) => Promise<{ ok: boolean; error?: string }>;
+}
+
+interface PendingFile {
+  id: string;
+  file: File;
+  previewUrl?: string;
+}
+
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+const ROLE_CHIP: Record<string, string> = {
+  CEO: 'bg-gold-100 text-gold-text',
+  HOD: 'bg-navy-50 text-navy',
+  HR: 'bg-[#F4E1F0] text-[#7A2E6B]',
+  MEMBER: 'bg-line text-ink-2',
+};
+
+function dayKey(iso: string) {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+function dayLabel(iso: string) {
+  const d = new Date(iso);
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startD = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startToday - startD) / 86400000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  return d.toLocaleDateString([], {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}),
+  });
+}
+
+function timeOf(iso: string) {
+  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
 export function RightDiscussion({
@@ -41,53 +106,193 @@ export function RightDiscussion({
   onSendMessage,
   onMessageDeleted,
   onUpdateTopicStatus,
+  onBack,
+  onSendFiles,
 }: RightDiscussionProps) {
   const [inputText, setInputText] = useState('');
+  const [sendError, setSendError] = useState<string | null>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [isAiBriefingOpen, setIsAiBriefingOpen] = useState(false);
   const [auditDeleteMessage, setAuditDeleteMessage] = useState<Message | null>(null);
-  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ url: string; name: string } | null>(null);
   const [actionMenuOpenId, setActionMenuOpenId] = useState<string | null>(null);
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [reactingMessageId, setReactingMessageId] = useState<string | null>(null);
+  const [composerPickerOpen, setComposerPickerOpen] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showJump, setShowJump] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const [messageReactions, setMessageReactions] = useState<Record<string, Record<string, string[]>>>({});
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  const addFiles = (list: FileList | File[] | null) => {
+    if (!list) return;
+    const incoming = Array.from(list);
+    if (incoming.length === 0) return;
+    const errors: string[] = [];
+    const accepted: PendingFile[] = [];
+    incoming.forEach((file) => {
+      const err = validateUpload(file);
+      if (err) {
+        errors.push(err);
+        return;
+      }
+      accepted.push({
+        id: `${file.name}-${file.size}-${file.lastModified}-${Math.random().toString(36).slice(2, 7)}`,
+        file,
+        previewUrl: isImageMime(normalizeMime(file)) ? URL.createObjectURL(file) : undefined,
+      });
+    });
+    setPendingFiles((prev) => {
+      const room = MAX_FILES_PER_MESSAGE - prev.length;
+      if (accepted.length > room) {
+        errors.push(`You can attach up to ${MAX_FILES_PER_MESSAGE} files per message.`);
+        accepted.slice(room).forEach((p) => p.previewUrl && URL.revokeObjectURL(p.previewUrl));
+      }
+      return [...prev, ...accepted.slice(0, Math.max(0, room))];
+    });
+    setSendError(errors.length ? errors.join(' ') : null);
+    textareaRef.current?.focus();
+  };
+
+  const removePending = (id: string) => {
+    setPendingFiles((prev) => {
+      const hit = prev.find((p) => p.id === id);
+      if (hit?.previewUrl) URL.revokeObjectURL(hit.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
+  const clearPending = () => {
+    setPendingFiles((prev) => {
+      prev.forEach((p) => p.previewUrl && URL.revokeObjectURL(p.previewUrl));
+      return [];
+    });
+  };
+
+  const handleToggleReaction = (messageId: string, emoji: string) => {
+    setMessageReactions((prev) => {
+      const msgMap = { ...(prev[messageId] || {}) };
+      const users = new Set(msgMap[emoji] || []);
+      if (users.has(currentUser.id)) users.delete(currentUser.id);
+      else users.add(currentUser.id);
+      if (users.size === 0) delete msgMap[emoji];
+      else msgMap[emoji] = Array.from(users);
+      return { ...prev, [messageId]: msgMap };
+    });
+  };
+
+  const scrollToMessage = (messageId: string) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.classList.add('ring-2', 'ring-gold');
+    setTimeout(() => el?.classList.remove('ring-2', 'ring-gold'), 1400);
+  };
+
+  const scrollToBottom = (smooth = true) => {
+    messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
   };
 
   useEffect(() => {
     scrollToBottom();
   }, [messages.length]);
 
+  // Reset composer state when switching topics
+  useEffect(() => {
+    setReplyingTo(null);
+    setSendError(null);
+    setActionMenuOpenId(null);
+    clearPending();
+    scrollToBottom(false);
+  }, [topic?.id]);
+
+  // Auto-grow composer
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [inputText]);
+
+  // Focus composer when starting a reply
+  useEffect(() => {
+    if (replyingTo) textareaRef.current?.focus();
+  }, [replyingTo]);
+
   if (!topic) {
     return (
-      <main className="flex-1 bg-[#0B0F19] flex items-center justify-center p-8 text-center select-none">
-        <div className="space-y-3 max-w-sm">
-          <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
-            <Layers className="w-6 h-6" />
+      <main className="flex-1 bg-canvas bg-dots flex items-center justify-center p-8 text-center select-none">
+        <div className="max-w-sm flex flex-col items-center">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-b from-[#173D6B] to-navy text-gold flex items-center justify-center mb-5 shadow-lift">
+            <MessagesSquare className="w-7 h-7" />
           </div>
-          <h3 className="font-semibold text-slate-200 text-sm">Select an Official Subject Topic</h3>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            Every BBOX discussion is strictly bound to an authorized topic and department for permanent traceability and corporate audit accountability.
+          <h3 className="font-bold text-ink text-base">Pick a topic to start</h3>
+          <p className="text-sm text-ink-2 mt-1.5 leading-relaxed">
+            Choose a topic from the list to read the discussion, share files and record decisions.
           </p>
         </div>
       </main>
     );
   }
 
-  const handleSendText = (e?: React.FormEvent) => {
+  const handleSendText = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isSending) return;
+    if (pendingFiles.length > 0) {
+      if (!onSendFiles) return;
+      setSendError(null);
+      setIsSending(true);
+      try {
+        const res = await onSendFiles(
+          pendingFiles.map((p) => p.file),
+          inputText.trim(),
+          replyingTo?.id ?? null
+        );
+        if (res.ok) {
+          clearPending();
+          setInputText('');
+          setReplyingTo(null);
+        } else {
+          setSendError(res.error || "Your files weren't sent. Please try again.");
+        }
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
     if (!inputText.trim()) return;
 
-    onSendMessage(inputText.trim(), 'text');
-    setInputText('');
+    setSendError(null);
+    setIsSending(true);
+    try {
+      const result = await onSendMessage(inputText.trim(), 'text', undefined, replyingTo?.id ?? null);
+      if (result === false) {
+        setSendError("Your message wasn't sent. Check your connection and try again.");
+      } else {
+        setInputText('');
+        setReplyingTo(null);
+      }
+    } catch {
+      setSendError("Your message wasn't sent. Check your connection and try again.");
+    } finally {
+      setIsSending(false);
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSendText();
     }
+    if (e.key === 'Escape' && replyingTo) setReplyingTo(null);
   };
 
   const handleSendVoiceNote = (durationSeconds: number, waveformData: number[]) => {
@@ -102,357 +307,625 @@ export function RightDiscussion({
     setIsRecordingVoice(false);
   };
 
-  const handleSimulateDocumentUpload = () => {
-    onSendMessage('Attached official project specifications document for team review.', 'text', {
-      file_name: 'Apex_Q3_VFX_Infrastructure_Budget_Model.xlsx',
-      file_size: 3450000,
-      mime_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      bucket_name: 'documents',
-    });
-  };
-
-  const handleSimulateImageUpload = () => {
-    onSendMessage('Attached 4K camera preview frame for Shot #42 particle geometry.', 'text', {
-      file_name: 'Shot_42_Diwali_Particles_4K_Final.png',
-      file_size: 4890000,
-      mime_type: 'image/png',
-      storage_path: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80',
-      bucket_name: 'chat-attachments',
-    });
+  const handleCopy = (message: Message) => {
+    navigator.clipboard?.writeText(message.content);
+    setCopiedId(message.id);
+    setTimeout(() => setCopiedId(null), 1500);
   };
 
   const canDelete = currentUser.role === 'CEO' || currentUser.role === 'HOD';
+  const status = STATUS_META[topic.status] || STATUS_META.open;
+  const messageCount = topic.message_count || messages.length;
+
+  const toolBtn =
+    'w-9 h-9 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-navy transition';
 
   return (
-    <main className="flex-1 bg-[#0B0F19] flex flex-col h-full overflow-hidden select-none">
-      {/* Top Bar */}
-      <div className="h-14 border-b border-[#1E293B] bg-[#0A0F1D] px-4 md:px-6 flex items-center justify-between shrink-0 z-10">
-        <div className="flex-1 min-w-0 pr-4">
-          <div className="flex items-center gap-2">
-            <h1 className="font-bold text-slate-100 text-sm tracking-tight truncate">
-              {topic.title}
-            </h1>
-            <span
-              className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold uppercase border shrink-0 ${
-                topic.priority === 'urgent'
-                  ? 'bg-rose-950/80 text-rose-300 border-rose-800'
-                  : 'bg-slate-800 text-slate-300 border-slate-700'
-              }`}
-            >
-              {topic.priority}
+    <main
+      className="flex-1 bg-canvas flex flex-col h-full overflow-hidden min-w-0 relative"
+      onDragEnter={(e) => {
+        if (!onSendFiles || !Array.from(e.dataTransfer.types).includes('Files')) return;
+        e.preventDefault();
+        dragDepth.current += 1;
+        setIsDragging(true);
+      }}
+      onDragOver={(e) => {
+        if (onSendFiles && Array.from(e.dataTransfer.types).includes('Files')) e.preventDefault();
+      }}
+      onDragLeave={() => {
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (dragDepth.current === 0) setIsDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!onSendFiles) return;
+        e.preventDefault();
+        dragDepth.current = 0;
+        setIsDragging(false);
+        addFiles(e.dataTransfer.files);
+      }}
+    >
+      {isDragging && (
+        <div className="absolute inset-3 z-40 rounded-3xl border-2 border-dashed border-gold bg-white/85 backdrop-blur-sm flex flex-col items-center justify-center text-center pointer-events-none animate-fade-in">
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#173D6B] to-navy text-gold flex items-center justify-center mb-3 shadow-lift">
+            <Paperclip className="w-6 h-6" />
+          </div>
+          <p className="text-base font-bold text-ink">Drop files to attach</p>
+          <p className="text-[13px] text-ink-3 mt-1">Images up to 15 MB · Documents up to 25 MB</p>
+        </div>
+      )}
+      {/* Top bar */}
+      <div className="min-h-[64px] border-b border-line/80 glass px-2 md:px-6 py-2 flex items-center gap-2 shrink-0 z-10">
+        {onBack && (
+          <button
+            onClick={onBack}
+            aria-label="Back to topics"
+            className="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-ink-2 hover:bg-navy-50 shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+        )}
+        <div className="flex-1 min-w-0 pl-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="font-extrabold tracking-tight text-ink text-base leading-snug truncate">{topic.title}</h1>
+            {topic.priority === 'urgent' && (
+              <span className="hidden sm:inline px-2 h-5 leading-5 rounded-full text-[11px] font-semibold bg-danger-50 text-danger shrink-0">
+                Urgent
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 text-xs text-ink-3 mt-0.5 min-w-0">
+            {/* Compact status picker on phones */}
+            <label className="sm:hidden relative inline-flex items-center shrink-0">
+              <span className="sr-only">Topic status</span>
+              <span className={`absolute left-2 w-1.5 h-1.5 rounded-full pointer-events-none ${status.dot}`} />
+              <select
+                value={topic.status}
+                onChange={(e) => onUpdateTopicStatus(e.target.value as Topic['status'])}
+                className={`appearance-none h-6 pl-5 pr-5 rounded-full text-xs font-medium focus:outline-none ${status.chip}`}
+              >
+                <option value="open">Open</option>
+                <option value="pending_approval">Awaiting approval</option>
+                <option value="resolved">Resolved</option>
+                <option value="closed">Closed</option>
+              </select>
+              <ChevronDown className="absolute right-1.5 w-3 h-3 pointer-events-none" />
+            </label>
+            <span className="truncate">
+              {topic.creator?.full_name ? <span className="hidden sm:inline">Started by {topic.creator.full_name} · </span> : null}
+              {messageCount} {messageCount === 1 ? 'message' : 'messages'}
             </span>
           </div>
-          <p className="text-[10px] text-slate-400 font-mono mt-0.5">
-            Created by {topic.creator?.full_name || 'Staff'} • {topic.message_count || messages.length} official messages
-          </p>
         </div>
 
-        {/* Right Actions: Executive Briefing & Status Selector */}
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Executive Topic Briefing Button */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={() => setIsAiBriefingOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-amber-500/30 text-amber-300 hover:text-amber-200 text-xs font-medium shadow-sm transition"
+            title="Summary: what's decided, what needs action, files and people"
+            className="btn-gold h-9 px-2.5 sm:px-3.5 text-sm"
           >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">Executive Briefing</span>
-            <span className="sm:hidden">Brief</span>
+            <Sparkles className="w-4 h-4" />
+            <span className="hidden sm:inline">Summarize</span>
           </button>
 
-          {/* Status Dropdown */}
-          <select
-            value={topic.status}
-            onChange={(e) => onUpdateTopicStatus(e.target.value as Topic['status'])}
-            className="bg-[#080D1A] border border-[#1E293B] rounded-lg px-2.5 py-1.5 text-xs font-mono font-medium text-slate-200 focus:outline-none focus:border-amber-500 cursor-pointer"
-          >
-            <option value="open">Open</option>
-            <option value="pending_approval">Pending Approval</option>
-            <option value="resolved">Resolved</option>
-            <option value="closed">Closed</option>
-          </select>
+          <label className="relative hidden sm:flex items-center">
+            <span className="sr-only">Topic status</span>
+            <span className={`absolute left-3 w-2 h-2 rounded-full pointer-events-none ${status.dot}`} />
+            <select
+              value={topic.status}
+              onChange={(e) => onUpdateTopicStatus(e.target.value as Topic['status'])}
+              className="appearance-none h-9 pl-7 pr-8 rounded-xl border border-line bg-white text-sm font-semibold text-ink shadow-[0_1px_2px_rgba(11,28,48,0.05)] hover:border-line-strong hover:shadow-soft focus:outline-none focus:border-navy/40 cursor-pointer transition"
+            >
+              <option value="open">Open</option>
+              <option value="pending_approval">Awaiting approval</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+            <ChevronDown className="absolute right-2.5 w-4 h-4 text-ink-3 pointer-events-none" />
+          </label>
         </div>
       </div>
 
-      {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-4 font-sans">
-        {/* Topic Start Banner */}
-        <div className="p-4 rounded-xl bg-[#080D1A] border border-[#1E293B] space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-mono uppercase text-amber-400 font-semibold tracking-wider">
-              Official Topic Root
-            </span>
-            <span className="text-[10px] font-mono text-slate-500">
-              {topic.created_at ? new Date(topic.created_at).toLocaleDateString() : 'Today'}
-            </span>
+      {/* Message stream */}
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 400);
+        }}
+        className="flex-1 overflow-y-auto px-3 md:px-6 py-4 relative"
+      >
+        <div className="max-w-3xl mx-auto">
+          {/* Topic intro */}
+          <div className="relative overflow-hidden flex items-start gap-3.5 p-5 rounded-2xl bg-white border border-line shadow-soft mb-4">
+            <div aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-b from-[#173D6B] to-navy text-gold flex items-center justify-center shrink-0 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink">This is the start of &ldquo;{topic.title}&rdquo;</p>
+              <p className="text-[13px] text-ink-2 mt-0.5 leading-relaxed">
+                Everything posted here is kept as an official record, including messages, files and decisions.
+                {topic.created_at && ` Started ${new Date(topic.created_at).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}.`}
+              </p>
+            </div>
           </div>
-          <h2 className="text-sm font-bold text-slate-200">{topic.title}</h2>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            This official subject thread is governed under corporate retention rules. All decisions, approvals, and shared documents are archived.
-          </p>
-        </div>
 
-        {/* Messages */}
-        {messages.map((message) => {
-          const isSender = message.sender_id === currentUser.id;
-          const senderName = message.sender?.full_name || 'Staff Member';
-          const senderRole = message.sender?.role || 'MEMBER';
-          const senderAvatar = message.sender?.avatar_url;
+          {messages.length === 0 && (
+            <p className="text-center text-sm text-ink-3 py-8">No messages yet. Say hello below 👋</p>
+          )}
 
-          // Soft-deleted message representation (Rule #3 Immutable Audit Record)
-          if (message.is_deleted) {
+          {messages.map((message, idx) => {
+            const prev = messages[idx - 1];
+            const newDay = !prev || dayKey(prev.created_at) !== dayKey(message.created_at);
+            const grouped =
+              !newDay &&
+              !!prev &&
+              !prev.is_deleted &&
+              prev.sender_id === message.sender_id &&
+              new Date(message.created_at).getTime() - new Date(prev.created_at).getTime() < GROUP_WINDOW_MS;
+
+            const isSender = message.sender_id === currentUser.id;
+            const senderName = message.sender?.full_name || 'Team member';
+            const senderRole = message.sender?.role || 'MEMBER';
+            const reactions = messageReactions[message.id] || {};
+            const hasReactions = Object.keys(reactions).length > 0;
+            const actionsOpen = actionMenuOpenId === message.id || reactingMessageId === message.id;
+
+            const divider = newDay ? (
+              <div className="flex items-center gap-3 my-5" role="separator">
+                <div className="flex-1 h-px bg-line" />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-3 px-3 py-1 rounded-full bg-white border border-line shadow-[0_1px_2px_rgba(11,28,48,0.04)]">
+                  {dayLabel(message.created_at)}
+                </span>
+                <div className="flex-1 h-px bg-line" />
+              </div>
+            ) : null;
+
+            if (message.is_deleted) {
+              return (
+                <React.Fragment key={message.id}>
+                  {divider}
+                  <div className="my-2 px-3.5 py-2.5 rounded-xl bg-white border border-dashed border-line-strong text-[13px] text-ink-3 flex items-start gap-2">
+                    <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-danger" />
+                    <div className="min-w-0">
+                      <p>
+                        A message was removed by a manager ·{' '}
+                        {timeOf(message.deleted_at || message.created_at)}
+                      </p>
+                      <p className="text-xs italic mt-0.5">
+                        Reason: &ldquo;{message.deletion_reason || 'Outdated business record'}&rdquo; — kept in the activity log.
+                      </p>
+                    </div>
+                  </div>
+                </React.Fragment>
+              );
+            }
+
+            const replyTargetId = message.reply_to_id ?? message.reply_to_message_id;
+            const quoted = replyTargetId ? messages.find((m) => m.id === replyTargetId) : undefined;
+
             return (
-              <div
-                key={message.id}
-                className="p-3 rounded-lg bg-rose-950/20 border border-rose-900/40 text-xs space-y-1.5 animate-in fade-in"
-              >
-                <div className="flex items-center justify-between text-rose-300 font-mono text-[10px]">
-                  <span className="flex items-center gap-1.5">
-                    <ShieldAlert className="w-3.5 h-3.5" />
-                    <span>Message Archived Under Executive Audit</span>
-                  </span>
-                  <span>{new Date(message.deleted_at || message.created_at).toLocaleTimeString()}</span>
-                </div>
-                <p className="text-slate-400 italic text-[11px]">
-                  Archived by Executive Authority • Reason: "{message.deletion_reason || 'Outdated business record'}"
-                </p>
-              </div>
-            );
-          }
+              <React.Fragment key={message.id}>
+                {divider}
+                <div
+                  id={`msg-${message.id}`}
+                  className={`group relative flex gap-2.5 rounded-xl transition-shadow ${isSender ? 'flex-row-reverse' : ''} ${
+                    grouped ? 'mt-1' : 'mt-4'
+                  } ${hasReactions ? 'mb-4' : ''}`}
+                >
+                  {/* Avatar column */}
+                  <div className="w-8 shrink-0">
+                    {!grouped && !isSender && (
+                      <Avatar name={senderName} src={message.sender?.avatar_url} size="sm" presenceId={message.sender_id} dotRing="ring-canvas" />
+                    )}
+                  </div>
 
-          return (
-            <div
-              key={message.id}
-              className="flex items-start gap-3 group relative hover:bg-[#0D1424]/40 p-2 rounded-xl transition"
-            >
-              {/* Avatar */}
-              <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs text-white shrink-0 overflow-hidden mt-0.5">
-                {senderAvatar ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={senderAvatar} alt={senderName} className="w-full h-full object-cover" />
-                ) : (
-                  senderName[0]
-                )}
-              </div>
+                  <div className={`flex flex-col min-w-0 max-w-[85%] md:max-w-[75%] ${isSender ? 'items-end' : 'items-start'}`}>
+                    {!grouped && (
+                      <div className={`flex items-center gap-1.5 mb-1 px-1 ${isSender ? 'flex-row-reverse' : ''}`}>
+                        <span className="text-[13px] font-semibold text-ink">{isSender ? 'You' : senderName}</span>
+                        <span className={`text-[10px] font-semibold px-1.5 py-px rounded ${ROLE_CHIP[senderRole] || ROLE_CHIP.MEMBER}`}>
+                          {senderRole}
+                        </span>
+                        <span className="text-[11px] text-ink-3">{timeOf(message.created_at)}</span>
+                      </div>
+                    )}
 
-              {/* Message Content */}
-              <div className="flex-1 min-w-0 space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-slate-200">{senderName}</span>
-                  <span
-                    className={`text-[9px] font-mono px-1.5 py-0.2 rounded font-bold uppercase ${
-                      senderRole === 'CEO'
-                        ? 'bg-amber-950 text-amber-300 border border-amber-800'
-                        : senderRole === 'HOD'
-                        ? 'bg-slate-800 text-amber-300 border border-amber-500/30'
-                        : senderRole === 'HR'
-                        ? 'bg-rose-950 text-rose-300 border border-rose-800'
-                        : 'bg-slate-800 text-slate-300 border border-slate-700'
+                    {/* Bubble */}
+                    <div
+                      onClick={() => {
+                        if (typeof window !== 'undefined' && window.matchMedia('(hover: none)').matches) {
+                          setActionMenuOpenId((p) => (p === message.id ? null : message.id));
+                        }
+                      }}
+                      className={`relative px-4 py-2.5 rounded-2xl border ${
+                        isSender
+                          ? 'bg-gradient-to-br from-[#16406F] to-[#022448] border-transparent text-white rounded-tr-md shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_4px_14px_-6px_rgba(2,36,72,0.55)]'
+                          : 'bg-white border-line/70 rounded-tl-md shadow-soft'
+                      } ${message.is_pinned ? 'ring-2 ring-gold/50' : ''}`}
+                    >
+                      {message.is_pinned && (
+                        <p className={`flex items-center gap-1 text-[11px] font-semibold mb-1 ${isSender ? 'text-gold' : 'text-gold-text'}`}>
+                          <Pin className="w-3 h-3" /> Pinned
+                        </p>
+                      )}
+
+                      {quoted && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            scrollToMessage(quoted.id);
+                          }}
+                          className={`block w-full text-left mb-1.5 px-2.5 py-1.5 rounded-lg border-l-[3px] text-xs transition ${isSender ? 'bg-white/10 border-gold hover:bg-white/15' : 'bg-canvas border-navy hover:bg-navy-50'}`}
+                        >
+                          <span className={`block font-semibold truncate ${isSender ? 'text-gold' : 'text-navy'}`}>
+                            {quoted.sender?.full_name || 'Team member'}
+                          </span>
+                          <span className={`block truncate ${isSender ? 'text-white/75' : 'text-ink-2'}`}>
+                            {quoted.is_deleted ? 'Removed message' : quoted.content || 'Attachment'}
+                          </span>
+                        </button>
+                      )}
+
+                      {message.content && message.message_type !== 'voice' && (
+                        <p className={`text-sm leading-relaxed whitespace-pre-wrap break-words select-text ${isSender ? 'text-white' : 'text-ink'}`}>
+                          {message.content}
+                        </p>
+                      )}
+
+                      {message.message_type === 'voice' && (
+                        <div className="min-w-[220px]">
+                          <VoiceNotePlayer
+                            durationSeconds={message.attachments?.[0]?.duration_seconds || 48}
+                            waveformData={message.attachments?.[0]?.waveform_data}
+                            fileName={message.attachments?.[0]?.file_name}
+                          />
+                        </div>
+                      )}
+
+                      {message.attachments && message.attachments.length > 0 && message.message_type !== 'voice' && (
+                        <div className="mt-2 space-y-2">
+                          {message.attachments.map((att) =>
+                            att.mime_type?.startsWith('image/') ? (
+                              <AttachmentImage key={att.id} att={att} isSender={isSender} onOpen={(url, name) => setLightboxImage({ url, name })} />
+                            ) : (
+                              <AttachmentFile key={att.id} att={att} />
+                            )
+                          )}
+                        </div>
+                      )}
+
+                      {grouped && (
+                        <span className="sr-only">{timeOf(message.created_at)}</span>
+                      )}
+
+                      {/* Reactions */}
+                      {hasReactions && (
+                        <div className={`absolute -bottom-3.5 ${isSender ? 'right-3' : 'left-3'} z-10 flex items-center gap-1`}>
+                          {Object.entries(reactions).map(([emoji, users]) => {
+                            const reacted = users.includes(currentUser.id);
+                            return (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleToggleReaction(message.id, emoji);
+                                }}
+                                title={reacted ? 'Remove your reaction' : 'React'}
+                                className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-full text-xs border shadow-card transition ${
+                                  reacted ? 'bg-navy-50 border-navy-100 text-navy font-semibold' : 'bg-white border-line text-ink-2'
+                                }`}
+                              >
+                                <span>{emoji}</span>
+                                <span className="text-[11px]">{users.length}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Hover / tap actions */}
+                  <div
+                    className={`absolute -top-4 ${isSender ? 'right-2 md:right-auto md:left-[10%]' : 'right-2 md:right-[10%]'} z-20 flex items-center gap-0.5 bg-white border border-line rounded-xl p-1 shadow-pop transition ${
+                      actionsOpen
+                        ? 'opacity-100 visible'
+                        : 'opacity-0 invisible group-hover:opacity-100 group-hover:visible focus-within:opacity-100 focus-within:visible'
                     }`}
                   >
-                    {senderRole}
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    {new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  </span>
-                  {message.is_pinned && (
-                    <span className="text-[10px] text-amber-400 flex items-center gap-0.5 font-mono">
-                      <Pin className="w-2.5 h-2.5" /> Pinned
-                    </span>
-                  )}
+                    {QUICK_REACTIONS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => handleToggleReaction(message.id, emoji)}
+                        className="w-8 h-8 rounded-lg hover:bg-navy-50 text-base transition"
+                        aria-label={`React with ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                    <span className="w-px h-5 bg-line mx-0.5" />
+                    <button
+                      type="button"
+                      onClick={() => setReactingMessageId((p) => (p === message.id ? null : message.id))}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-ink transition"
+                      title="More reactions"
+                      aria-label="More reactions"
+                    >
+                      <Smile className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReplyingTo(message);
+                        setActionMenuOpenId(null);
+                      }}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-ink transition"
+                      title="Reply"
+                      aria-label="Reply"
+                    >
+                      <Reply className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(message)}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-navy-50 hover:text-ink transition"
+                      title={copiedId === message.id ? 'Copied' : 'Copy text'}
+                      aria-label="Copy text"
+                    >
+                      {copiedId === message.id ? <Check className="w-4 h-4 text-ok" /> : <Copy className="w-4 h-4" />}
+                    </button>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setAuditDeleteMessage(message)}
+                        className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-danger-50 hover:text-danger transition"
+                        title="Remove message (recorded in activity log)"
+                        aria-label="Remove message"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+
+                    {reactingMessageId === message.id && (
+                      <div className="absolute top-full right-0 mt-1 z-50">
+                        <EmojiStickerPicker
+                          mode="emoji"
+                          onSelectEmoji={(emoji) => handleToggleReaction(message.id, emoji)}
+                          onClose={() => setReactingMessageId(null)}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
-
-                {/* Text Body */}
-                <p className="text-xs text-slate-200 leading-relaxed whitespace-pre-wrap select-text">
-                  {message.content}
-                </p>
-
-                {/* Voice Note Player */}
-                {message.message_type === 'voice' && (
-                  <div className="pt-1">
-                    <VoiceNotePlayer
-                      durationSeconds={message.attachments?.[0]?.duration_seconds || 48}
-                      waveformData={message.attachments?.[0]?.waveform_data}
-                      fileName={message.attachments?.[0]?.file_name}
-                    />
-                  </div>
-                )}
-
-                {/* Attachments */}
-                {message.attachments && message.attachments.length > 0 && (
-                  <div className="pt-1.5 space-y-2">
-                    {message.attachments.map((att) => {
-                      const isImage = att.mime_type.startsWith('image/');
-                      if (isImage) {
-                        return (
-                          <div key={att.id} className="relative inline-block group/img">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={att.storage_path || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80'}
-                              alt={att.file_name}
-                              onClick={() => setLightboxImage(att.storage_path || 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=800&auto=format&fit=crop&q=80')}
-                              className="max-w-xs md:max-w-sm rounded-lg border border-[#1E293B] shadow-md cursor-pointer hover:border-amber-500 transition object-cover"
-                            />
-                            <span className="text-[10px] font-mono text-slate-400 block mt-1">
-                              {att.file_name} (Click to Zoom)
-                            </span>
-                          </div>
-                        );
-                      }
-
-                      // Document Card (PDF, XLSX, DOCX)
-                      return (
-                        <div
-                          key={att.id}
-                          className="flex items-center justify-between p-3 rounded-lg bg-[#070B14] border border-[#1E293B] hover:border-slate-700 max-w-md transition"
-                        >
-                          <div className="flex items-center gap-2.5 truncate">
-                            <div className="p-2 rounded bg-emerald-500/10 text-emerald-400 font-mono text-xs font-bold shrink-0">
-                              DOC
-                            </div>
-                            <div className="truncate">
-                              <p className="text-xs font-medium text-slate-200 truncate">{att.file_name}</p>
-                              <p className="text-[10px] text-slate-400 font-mono">
-                                {(att.file_size / (1024 * 1024)).toFixed(1)} MB • Official Attachment
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => alert(`Simulating authorized download for ${att.file_name}`)}
-                            className="p-1.5 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-                            title="Download verified document"
-                          >
-                            <Download className="w-4 h-4" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Action Menu (Role-Aware) */}
-              <div className="opacity-0 group-hover:opacity-100 transition flex items-center gap-1 shrink-0 bg-[#0A0F1D] border border-[#1E293B] rounded-lg p-0.5 shadow-sm">
-                <button
-                  onClick={() => alert('Reply reference copied to clipboard')}
-                  className="p-1 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded transition"
-                  title="Reply in thread"
-                >
-                  <Smile className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  onClick={() => navigator.clipboard?.writeText(message.content)}
-                  className="p-1 hover:bg-slate-800 text-slate-400 hover:text-slate-200 rounded transition"
-                  title="Copy message content"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                </button>
-
-                {/* ROLE-AWARE DELETE BUTTON: CEO & HOD ONLY */}
-                {canDelete && (
-                  <button
-                    onClick={() => setAuditDeleteMessage(message)}
-                    className="p-1 hover:bg-rose-950/60 text-slate-400 hover:text-rose-400 rounded transition"
-                    title="Archive message (Audit logged)"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
-        <div ref={messagesEndRef} />
+              </React.Fragment>
+            );
+          })}
+          <div ref={messagesEndRef} className="h-2" />
+        </div>
       </div>
 
-      {/* Bottom Composer */}
-      <div className="p-3 md:p-4 border-t border-[#1E293B] bg-[#0A0F1D] shrink-0">
-        {isRecordingVoice ? (
-          <VoiceRecorder
-            onSendVoiceNote={handleSendVoiceNote}
-            onCancel={() => setIsRecordingVoice(false)}
-          />
-        ) : (
-          <form onSubmit={handleSendText} className="space-y-2">
-            <div className="bg-[#080D1A] border border-[#1E293B] focus-within:border-amber-500 rounded-xl p-2.5 transition space-y-2">
+      {showJump && (
+        <div className="relative">
+          <button
+            onClick={() => scrollToBottom()}
+            className="absolute -top-14 left-1/2 -translate-x-1/2 flex items-center gap-1.5 h-9 px-4 rounded-full bg-midnight text-white shadow-lift text-sm font-semibold hover:bg-midnight-800 animate-fade-in z-20"
+          >
+            <ChevronDown className="w-4 h-4" /> Latest messages
+          </button>
+        </div>
+      )}
+
+      {/* Composer */}
+      <div className="px-3 md:px-6 pt-2 pb-safe bg-canvas shrink-0 relative">
+        <div className="max-w-3xl mx-auto">
+          {sendError && (
+            <div
+              role="alert"
+              className="mb-2 px-3 py-2 rounded-xl bg-danger-50 border border-danger/20 text-danger text-[13px] flex items-center justify-between gap-2"
+            >
+              <span>{sendError}</span>
+              <button type="button" onClick={() => setSendError(null)} aria-label="Dismiss error" className="p-1 rounded hover:bg-white/60">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {composerPickerOpen && (
+            <div className="absolute bottom-full left-3 md:left-6 mb-2 z-50">
+              <EmojiStickerPicker
+                mode="both"
+                onSelectEmoji={(emoji) => {
+                  setInputText((prev) => `${prev}${emoji}`);
+                  textareaRef.current?.focus();
+                }}
+                onSelectSticker={(sticker: BBoxSticker) =>
+                  onSendMessage(`${sticker.emoji} [Sticker: ${sticker.label}]`, 'text')
+                }
+                onClose={() => setComposerPickerOpen(false)}
+              />
+            </div>
+          )}
+
+          {isRecordingVoice ? (
+            <div className="bg-white border border-line rounded-2xl p-2 shadow-card">
+              <VoiceRecorder onSendVoiceNote={handleSendVoiceNote} onCancel={() => setIsRecordingVoice(false)} />
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSendText}
+              className="bg-white border border-line focus-within:border-gold/60 focus-within:ring-4 focus-within:ring-gold/10 rounded-2xl shadow-lift transition-all"
+            >
+              {replyingTo && (
+                <div className="mx-2 mt-2 px-3 py-2 rounded-xl bg-navy-50 border-l-[3px] border-navy flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-navy">
+                      Replying to {replyingTo.sender?.full_name || 'Team member'}
+                    </p>
+                    <p className="text-[13px] text-ink-2 truncate">
+                      {replyingTo.is_deleted ? 'Removed message' : replyingTo.content || 'Attachment'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setReplyingTo(null)}
+                    aria-label="Cancel reply"
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-ink-3 hover:bg-white hover:text-ink"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+
+              {pendingFiles.length > 0 && (
+                <div className="flex gap-2 overflow-x-auto px-3 pt-3 pb-1 scrollbar-none" aria-label="Files to send">
+                  {pendingFiles.map((p) => {
+                    const { Icon, cls, ext } = fileVisual(p.file.name);
+                    return (
+                      <div
+                        key={p.id}
+                        className="group relative shrink-0 rounded-xl border border-line bg-canvas overflow-hidden animate-slide-up"
+                      >
+                        {p.previewUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={p.previewUrl} alt={p.file.name} className="w-20 h-20 object-cover" />
+                        ) : (
+                          <div className="w-44 h-20 flex items-center gap-2.5 px-3">
+                            <span className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${cls}`}>
+                              <Icon className="w-[18px] h-[18px]" />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-xs font-semibold text-ink truncate" title={p.file.name}>
+                                {p.file.name}
+                              </span>
+                              <span className="block text-[11px] text-ink-3">
+                                {ext.toUpperCase()} · {formatBytes(p.file.size)}
+                              </span>
+                            </span>
+                          </div>
+                        )}
+                        {isSending && (
+                          <span className="absolute inset-0 bg-white/60 flex items-center justify-center">
+                            <span className="w-5 h-5 rounded-full border-2 border-navy border-t-transparent animate-spin" />
+                          </span>
+                        )}
+                        {!isSending && (
+                          <button
+                            type="button"
+                            onClick={() => removePending(p.id)}
+                            aria-label={`Remove ${p.file.name}`}
+                            className="absolute top-1 right-1 w-6 h-6 rounded-full bg-ink/75 text-white flex items-center justify-center hover:bg-ink transition"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept={ACCEPT_ALL}
+                className="hidden"
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={imageInputRef}
+                type="file"
+                multiple
+                accept={ACCEPT_IMAGES}
+                className="hidden"
+                onChange={(e) => {
+                  addFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+
               <textarea
-                rows={2}
-                placeholder={`Message #${topic.title.slice(0, 30)}... (Enter to send, Shift+Enter for newline)`}
+                ref={textareaRef}
+                rows={1}
+                aria-label="Message"
+                placeholder={pendingFiles.length > 0 ? 'Add a caption (optional)…' : 'Message this topic…'}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="w-full bg-transparent text-xs text-slate-100 placeholder-slate-500 focus:outline-none resize-none font-sans"
+                onPaste={(e) => {
+                  if (onSendFiles && e.clipboardData.files.length > 0) {
+                    e.preventDefault();
+                    addFiles(e.clipboardData.files);
+                  }
+                }}
+                className="block w-full bg-transparent px-4 pt-3 pb-1 text-base md:text-sm text-ink placeholder:text-ink-3 focus:outline-none resize-none leading-relaxed max-h-40"
               />
 
-              {/* Action Toolbar */}
-              <div className="flex items-center justify-between pt-1 border-t border-[#1E293B]/60">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleSimulateDocumentUpload}
-                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-                    title="Attach Official Document (PDF/XLSX)"
-                  >
-                    <Paperclip className="w-4 h-4" />
+              <div className="flex items-center justify-between px-2 pb-2">
+                <div className="flex items-center">
+                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!onSendFiles || isSending} className={`${toolBtn} disabled:opacity-40`} title="Attach files (documents or images)" aria-label="Attach files">
+                    <Paperclip className="w-[18px] h-[18px]" />
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={handleSimulateImageUpload}
-                    className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition"
-                    title="Attach Image / Screenshot"
-                  >
-                    <ImageIcon className="w-4 h-4" />
+                  <button type="button" onClick={() => imageInputRef.current?.click()} disabled={!onSendFiles || isSending} className={`${toolBtn} disabled:opacity-40`} title="Attach images" aria-label="Attach images">
+                    <ImageIcon className="w-[18px] h-[18px]" />
                   </button>
-
+                  <button type="button" onClick={() => setIsRecordingVoice(true)} className={toolBtn} title="Record a voice note" aria-label="Record a voice note">
+                    <Mic className="w-[18px] h-[18px]" />
+                  </button>
                   <button
                     type="button"
-                    onClick={() => setIsRecordingVoice(true)}
-                    className="p-1.5 rounded-lg hover:bg-amber-500/20 text-slate-400 hover:text-amber-400 transition"
-                    title="Record Voice Note (One-Click)"
+                    onClick={() => setComposerPickerOpen((p) => !p)}
+                    className={`${toolBtn} ${composerPickerOpen ? 'bg-navy-50 text-navy' : ''}`}
+                    title="Emoji & stickers"
+                    aria-label="Emoji and stickers"
                   >
-                    <Mic className="w-4 h-4" />
+                    <Smile className="w-[18px] h-[18px]" />
                   </button>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">
-                    Role: {currentUser.role}
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] text-ink-3 hidden lg:inline">
+                    <kbd className="font-sans font-semibold">Enter</kbd> to send · <kbd className="font-sans font-semibold">Shift + Enter</kbd> for a new line
                   </span>
                   <button
                     type="submit"
-                    disabled={!inputText.trim()}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold shadow-sm transition disabled:opacity-40 disabled:cursor-not-allowed"
+                    disabled={(!inputText.trim() && pendingFiles.length === 0) || isSending}
+                    aria-label="Send message"
+                    className="btn-primary h-9 px-4 text-sm"
                   >
-                    <span>Send</span>
-                    <Send className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{isSending ? 'Sending…' : 'Send'}</span>
+                    <SendHorizontal className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-            </div>
-          </form>
-        )}
+            </form>
+          )}
+        </div>
       </div>
 
       {/* Modals */}
-      <AiBriefingModal
-        isOpen={isAiBriefingOpen}
+      <TopicSummaryPanel
+        open={isAiBriefingOpen}
         onClose={() => setIsAiBriefingOpen(false)}
         topic={topic}
         messages={messages}
+        currentUser={currentUser}
+        onJumpToMessage={scrollToMessage}
       />
-
       <DeleteMessageAuditModal
         isOpen={!!auditDeleteMessage}
         onClose={() => setAuditDeleteMessage(null)}
         message={auditDeleteMessage}
         onMessageDeleted={onMessageDeleted}
       />
-
-      <ImageLightboxModal
-        isOpen={!!lightboxImage}
-        onClose={() => setLightboxImage(null)}
-        imageUrl={lightboxImage}
-      />
+      <ImageLightboxModal isOpen={!!lightboxImage} onClose={() => setLightboxImage(null)} imageUrl={lightboxImage?.url ?? null} imageTitle={lightboxImage?.name} />
     </main>
   );
 }

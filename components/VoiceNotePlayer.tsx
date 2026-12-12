@@ -56,11 +56,11 @@ export function VoiceNotePlayer({
   const progressPercent = (currentSeconds / durationSeconds) * 100;
 
   return (
-    <div className="flex items-center gap-3 bg-[#070B14] border border-[#1E293B] rounded-xl px-3.5 py-2.5 max-w-sm select-none shadow-sm">
+    <div className="flex items-center gap-3 bg-[#FFFFFF] border border-[#C4C6CF] rounded-xl px-3.5 py-2.5 max-w-sm select-none shadow-sm">
       {/* Play / Pause Button */}
       <button
         onClick={togglePlay}
-        className="w-8 h-8 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20 transition"
+        className="w-8 h-8 rounded-full bg-[#022448] hover:bg-[#1E3A5F] text-white flex items-center justify-center shrink-0 shadow-md shadow-amber-500/20 transition"
       >
         {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
       </button>
@@ -76,7 +76,7 @@ export function VoiceNotePlayer({
                 key={idx}
                 style={{ height: `${Math.max(20, height)}%` }}
                 className={`w-1 rounded-full transition-colors duration-150 ${
-                  isFilled ? 'bg-amber-500' : 'bg-slate-700'
+                  isFilled ? 'bg-[#022448]' : 'bg-slate-700'
                 }`}
               />
             );
@@ -84,13 +84,13 @@ export function VoiceNotePlayer({
         </div>
 
         {/* Timers & Speed */}
-        <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+        <div className="flex items-center justify-between text-[10px] font-mono text-[#43474E]">
           <span>{formatTime(currentSeconds)}</span>
           <div className="flex items-center gap-2">
             <span>{formatTime(durationSeconds)}</span>
             <button
               onClick={toggleSpeed}
-              className="px-1.5 py-0.2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-[9px] transition"
+              className="px-1.5 py-0.2 rounded bg-[#EFF4FF] hover:bg-slate-700 text-[#43474E] font-bold text-[9px] transition"
               title="Change playback speed"
             >
               {playbackSpeed}x

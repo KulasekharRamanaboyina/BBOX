@@ -1,6 +1,9 @@
-import React from 'react';
-import { ChevronDown, Bell, Search, UserCheck, Camera, Shield } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Bell, Search, LogOut, Menu, UserCircle2, Users } from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
 import { Profile, OrgRole } from '@/types';
+import { Avatar } from './ui/Avatar';
+import { useSelfStatusLabel } from './Presence/StatusDialog';
 
 interface HeaderProps {
   currentUser: Profile;
@@ -11,157 +14,213 @@ interface HeaderProps {
   onOpenNotifications?: () => void;
   onOpenTeamDirectory: () => void;
   onOpenEditProfile?: () => void;
+  onOpenStatus?: () => void;
   onSearchClick: () => void;
+  onOpenWorkspaces?: () => void;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
+}
+
+async function signOut() {
+  try {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+  } finally {
+    if (typeof window !== 'undefined') {
+      Object.keys(window.localStorage)
+        .filter((k) => k.startsWith('sb-') || k.startsWith('bbox_'))
+        .forEach((k) => window.localStorage.removeItem(k));
+      window.location.href = '/login';
+    }
+  }
 }
 
 export function Header({
   currentUser,
-  profiles,
-  onRoleSwitch,
-  pendingCeoApprovalsCount,
-  unreadNotificationsCount,
+  unreadNotificationsCount = 0,
   onOpenNotifications,
   onOpenTeamDirectory,
   onOpenEditProfile,
+  onOpenStatus,
   onSearchClick,
+  onOpenWorkspaces,
 }: HeaderProps) {
-  return (
-    <header className="h-15 border-b border-slate-800/80 bg-[#080D18]/95 backdrop-blur-md px-4 md:px-6 flex items-center justify-between shrink-0 select-none z-30 shadow-sm">
-      {/* Brand & Organization Identity */}
-      <div className="flex items-center gap-3.5">
-        <div className="relative group">
-          <div className="w-9 h-9 rounded-full bg-white p-0.5 ring-2 ring-amber-500/30 flex items-center justify-center shadow-md shadow-amber-500/10 shrink-0 overflow-hidden">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/5m-collective-logo.png"
-              alt="5M Collective"
-              className="w-full h-full object-contain rounded-full"
-            />
-          </div>
-          <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 rounded-full ring-2 ring-[#080D18]" title="Enterprise Workspace Online" />
-        </div>
+  const statusLabel = useSelfStatusLabel();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [shortcut, setShortcut] = useState('Ctrl K');
+  const menuRef = useRef<HTMLDivElement>(null);
 
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-extrabold text-slate-100 text-sm tracking-tight font-sans">
-              5MC BBOX
-            </span>
-            <span className="text-[10px] font-mono tracking-wider font-semibold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30">
-              5M COLLECTIVE
-            </span>
-          </div>
-          <p className="text-[11px] text-slate-400 font-medium leading-none mt-0.5 flex items-center gap-1.5">
-            <span>Official Communication & Decision Hub</span>
-            <span className="text-slate-600 hidden sm:inline">•</span>
-            <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">Hyderabad HQ</span>
-          </p>
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)) {
+      setShortcut('⌘K');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [menuOpen]);
+
+  const iconBtn =
+    'w-10 h-10 rounded-xl flex items-center justify-center text-ink-2 hover:bg-white hover:text-ink hover:shadow-soft transition-all relative';
+
+  return (
+    <header className="h-16 border-b border-line/80 glass px-3 md:px-5 flex items-center gap-3 shrink-0 select-none z-30 sticky top-0">
+      {/* Brand (phones & tablets; on desktop the brand lives in the sidebar) */}
+      <div className="flex items-center gap-2 min-w-0 shrink-0 lg:hidden">
+        {onOpenWorkspaces && (
+          <button type="button" onClick={onOpenWorkspaces} aria-label="Open navigation" className={iconBtn}>
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+        <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-line-strong/70 shadow-card">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/5m-collective-logo.png" alt="5M Collective" className="w-full h-full object-contain p-0.5" />
         </div>
+        <p className="font-extrabold text-ink text-[15px] tracking-tight">BBOX</p>
       </div>
 
-      {/* Global Search Bar (Linear / Superhuman style) */}
-      <div className="hidden md:flex items-center">
+      {/* Search */}
+      <div className="flex-1 flex justify-center lg:justify-start min-w-0">
         <button
           onClick={onSearchClick}
-          className="flex items-center gap-2.5 px-3 py-1.5 rounded-lg bg-[#050811] border border-slate-800/80 hover:border-slate-700 text-slate-400 hover:text-slate-200 text-xs w-72 transition shadow-inner group"
+          className="hidden md:flex items-center gap-2.5 h-10 pl-3.5 pr-2 rounded-xl bg-white border border-line shadow-[0_1px_2px_rgba(11,28,48,0.04)] hover:border-line-strong hover:shadow-soft text-ink-3 text-sm w-full max-w-lg transition-all group"
         >
-          <Search className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 transition" />
-          <span className="flex-1 text-left text-[11px]">Search subjects, decisions, files...</span>
-          <kbd className="text-[10px] bg-slate-900 border border-slate-700/80 px-1.5 py-0.5 rounded text-slate-400 font-mono">
-            ⌘K
+          <Search className="w-4 h-4 group-hover:text-navy transition" />
+          <span className="flex-1 text-left truncate">Search topics, messages, files, people…</span>
+          <kbd className="text-[11px] font-semibold bg-canvas border border-line px-1.5 py-0.5 rounded-md font-sans text-ink-3 shadow-[inset_0_-1px_0_rgba(11,28,48,0.06)]">
+            {shortcut}
           </kbd>
         </button>
       </div>
 
-      {/* Controls: Alerts, Governance Role Switcher, Notifications, User */}
-      <div className="flex items-center gap-3">
-        {/* CEO Pending Offboard Verification Alert */}
-        {currentUser.role === 'CEO' && pendingCeoApprovalsCount > 0 && (
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-950/70 border border-amber-500/40 text-amber-300 text-xs font-mono animate-pulse">
-            <UserCheck className="w-3.5 h-3.5 text-amber-400" />
-            <span className="font-semibold">{pendingCeoApprovalsCount} Req</span>
-          </div>
-        )}
+      {/* Controls */}
+      <div className="flex items-center gap-1 shrink-0">
+        <button onClick={onSearchClick} aria-label="Search" className={`${iconBtn} md:hidden`}>
+          <Search className="w-5 h-5" />
+        </button>
 
-        {/* Role Switcher Pill Container */}
-        <div className="relative flex items-center bg-[#050811] border border-slate-800/80 rounded-lg p-0.5 gap-0.5 shadow-inner">
-          <span className="text-[10px] font-mono text-slate-400 uppercase px-1.5 hidden sm:inline">
-            Role:
-          </span>
-          {(['CEO', 'HOD', 'HR', 'MEMBER'] as OrgRole[]).map((r) => {
-            const isCurrent = currentUser.role === r;
-            return (
-              <button
-                key={r}
-                onClick={() => onRoleSwitch(r)}
-                className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold transition ${
-                  isCurrent
-                    ? r === 'CEO'
-                      ? 'bg-amber-500 text-slate-950 shadow-sm'
-                      : r === 'HOD'
-                      ? 'bg-slate-800 text-amber-300 border border-amber-500/40 shadow-sm'
-                      : r === 'HR'
-                      ? 'bg-rose-950 text-rose-300 border border-rose-800/80 shadow-sm'
-                      : 'bg-slate-800 text-slate-200 border border-slate-700 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                }`}
-              >
-                {r}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Notification Bell */}
         {onOpenNotifications && (
           <button
             onClick={onOpenNotifications}
-            className="w-8 h-8 rounded-lg bg-[#050811] border border-slate-800/80 hover:border-slate-700 hover:bg-slate-800/50 flex items-center justify-center text-slate-400 hover:text-amber-400 relative transition"
-            title="Open Notifications"
+            className={iconBtn}
+            aria-label={
+              unreadNotificationsCount > 0
+                ? `Notifications, ${unreadNotificationsCount} unread`
+                : 'Notifications'
+            }
+            title="Notifications"
           >
-            <Bell className="w-4 h-4" />
-            {unreadNotificationsCount !== undefined && unreadNotificationsCount > 0 && (
-              <span className="w-2 h-2 rounded-full bg-amber-500 absolute top-1.5 right-1.5 ring-2 ring-[#080D18]" />
+            <Bell className="w-5 h-5" />
+            {unreadNotificationsCount > 0 && (
+              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#E5484D] text-white text-[10px] font-bold leading-4 text-center ring-2 ring-white tabular">
+                {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+              </span>
             )}
           </button>
         )}
 
-        {/* User Identity Pill (Click opens Edit Profile & Photo) */}
-        <button
-          onClick={onOpenEditProfile || onOpenTeamDirectory}
-          className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg bg-[#050811] border border-slate-800/80 hover:border-amber-500/40 hover:bg-slate-800/40 transition group text-left shadow-sm"
-          title="Edit Profile & Photo"
-        >
-          <div className="relative w-7 h-7 rounded-full bg-slate-800 ring-1 ring-slate-700 group-hover:ring-amber-500/50 overflow-hidden shrink-0 transition">
-            {currentUser.avatar_url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={currentUser.avatar_url}
-                alt={currentUser.full_name}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span className="text-xs font-bold text-amber-400 flex items-center justify-center h-full">
-                {currentUser.full_name[0]}
-              </span>
-            )}
-            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
-              <Camera className="w-3 h-3 text-amber-300" />
+        {/* Account menu */}
+        <div className="relative ml-1" ref={menuRef}>
+          <button
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="Account menu"
+            className="flex items-center gap-2.5 h-11 pl-1 pr-1.5 sm:pr-2.5 rounded-xl hover:bg-white hover:shadow-soft transition-all text-left"
+          >
+            <Avatar name={currentUser.full_name} src={currentUser.avatar_url} size="sm" presenceId={currentUser.id} />
+            <div className="hidden lg:block min-w-0">
+              <p className="text-[13px] font-semibold text-ink leading-tight truncate max-w-[140px]">
+                {currentUser.full_name}
+              </p>
+              <p className="text-[11px] text-ink-3 leading-tight truncate max-w-[140px]">
+                {currentUser.designation || currentUser.role}
+              </p>
             </div>
-          </div>
+            <ChevronDown className={`w-4 h-4 text-ink-3 transition ${menuOpen ? 'rotate-180' : ''}`} />
+          </button>
 
-          <div className="hidden lg:block">
-            <p className="text-xs font-semibold text-slate-200 leading-tight group-hover:text-amber-300 transition truncate max-w-[120px]">
-              {currentUser.full_name}
-            </p>
-            <div className="flex items-center gap-1 leading-none mt-0.5">
-              <span className="text-[10px] text-slate-400 font-mono truncate max-w-[90px]">
-                {currentUser.designation}
-              </span>
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-full mt-2 w-72 bg-white/95 backdrop-blur-xl border border-line rounded-2xl shadow-lift p-1.5 z-50 animate-slide-up"
+            >
+              <div className="flex items-center gap-3 px-2.5 py-2.5 mb-1 border-b border-line">
+                <Avatar name={currentUser.full_name} src={currentUser.avatar_url} size="md" presenceId={currentUser.id} />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink truncate">{currentUser.full_name}</p>
+                  <p className="text-xs text-ink-3 truncate">{currentUser.email}</p>
+                  <span className="inline-block mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-navy-50 text-navy">
+                    {currentUser.role}
+                  </span>
+                </div>
+              </div>
+              {onOpenStatus && statusLabel && (
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenStatus();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-ink hover:bg-canvas transition"
+                >
+                  <span className="w-4 h-4 flex items-center justify-center">
+                    <span className={`w-2.5 h-2.5 rounded-full ${statusLabel.dot}`} />
+                  </span>
+                  <span className="flex-1 text-left">
+                    {statusLabel.label}
+                    <span className="text-ink-3"> · {statusLabel.detail}</span>
+                  </span>
+                  <span className="text-xs font-medium text-navy">Change</span>
+                </button>
+              )}
+              {onOpenEditProfile && (
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    onOpenEditProfile();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-ink hover:bg-canvas transition"
+                >
+                  <UserCircle2 className="w-4 h-4 text-ink-3" />
+                  Edit profile &amp; photo
+                </button>
+              )}
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenTeamDirectory();
+                }}
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-ink hover:bg-canvas transition"
+              >
+                <Users className="w-4 h-4 text-ink-3" />
+                Team directory
+              </button>
+              <div className="my-1 border-t border-line" />
+              <button
+                role="menuitem"
+                onClick={signOut}
+                aria-label="Sign Out"
+                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-danger hover:bg-danger-50 transition"
+              >
+                <LogOut className="w-4 h-4" />
+                Sign out
+              </button>
             </div>
-          </div>
-
-          <ChevronDown className="w-3.5 h-3.5 text-slate-500 group-hover:text-amber-400 ml-0.5 transition" />
-        </button>
+          )}
+        </div>
       </div>
     </header>
   );

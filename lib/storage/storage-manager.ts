@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { IStorageProvider } from './provider-interface';
-import { GoogleDriveStorageProvider } from './google-drive-provider';
+import { SupabaseStorageProvider } from './supabase-storage-provider';
 import {
   StorageFileMetadata,
   StorageUploadOptions,
@@ -24,22 +24,9 @@ export class StorageManager {
   private metadataRegistry = new Map<string, StorageFileMetadata>();
 
   constructor() {
-    // 1. Initialize Primary Company Google Drive Provider
-    this.primaryProvider = new GoogleDriveStorageProvider(
-      {
-        rootFolderId: process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID,
-      },
-      false
-    );
-
-    // 2. Initialize Optional Secondary Backup Google Drive Provider
-    this.backupProvider = new GoogleDriveStorageProvider(
-      {
-        rootFolderId: process.env.GOOGLE_DRIVE_BACKUP_FOLDER_ID,
-        isBackupProvider: true,
-      },
-      true
-    );
+    // 1. Initialize Primary Supabase Private Storage Provider
+    this.primaryProvider = new SupabaseStorageProvider();
+    this.backupProvider = null;
 
     this.seedBaselineMetadata();
   }
@@ -85,18 +72,20 @@ export class StorageManager {
       const buffer = Buffer.from(item.content);
       const checksumSha256 = crypto.createHash('sha256').update(buffer).digest('hex');
 
-      // Populate file buffer in primary provider
-      (this.primaryProvider as any).fileStore.set(item.providerFileId, {
-        buffer,
-        meta: {
-          fileName: item.fileName,
-          mimeType: item.mimeType,
-          topicId: item.topicId,
-          uploaderId: item.uploaderId,
-          departmentId: item.departmentId,
-        },
-        checksum: checksumSha256,
-      });
+      // Populate file buffer in primary provider if it exposes an in-memory fileStore
+      if ((this.primaryProvider as any).fileStore) {
+        (this.primaryProvider as any).fileStore.set(item.providerFileId, {
+          buffer,
+          meta: {
+            fileName: item.fileName,
+            mimeType: item.mimeType,
+            topicId: item.topicId,
+            uploaderId: item.uploaderId,
+            departmentId: item.departmentId,
+          },
+          checksum: checksumSha256,
+        });
+      }
 
       // Populate in registry
       this.metadataRegistry.set(item.id, {

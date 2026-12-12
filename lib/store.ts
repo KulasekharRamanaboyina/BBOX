@@ -1,6 +1,8 @@
 import {
   Profile,
   Group,
+  GroupMember,
+  GroupRole,
   Topic,
   Message,
   Attachment,
@@ -14,6 +16,7 @@ import {
   EmployeeLifecycleRequest,
   NotificationItem,
   RetentionPolicy,
+  Organisation,
   OrgRole,
 } from '@/types';
 import {
@@ -50,10 +53,11 @@ export class BBoxDataStore {
   private approvals: ApprovalRequest[] = [...SEED_APPROVALS];
   private decisions: Decision[] = [...SEED_DECISIONS];
   private tasks: TaskItem[] = [...SEED_TASKS];
+  private organisation: Organisation = { ...SEED_ORGANISATION };
   private notifications: NotificationItem[] = [...SEED_NOTIFICATIONS];
   private lifecycleRequests: EmployeeLifecycleRequest[] = [...SEED_LIFECYCLE_REQUESTS];
   private auditEvents: AuditEvent[] = [...SEED_AUDIT_EVENTS];
-  private retentionPolicies: RetentionPolicy[] = [...SEED_RETENTION_POLICIES];
+  private retentionPolicies: RetentionPolicy[] = SEED_RETENTION_POLICIES.map((p) => ({ ...p }));
 
   // Active authenticated user for simulation & demo verification
   private currentUserId: string = 'a1111111-1111-1111-1111-111111111111'; // Default: Rajesh Singhania (CEO)
@@ -108,15 +112,39 @@ export class BBoxDataStore {
     return { ...profile };
   }
 
-  public updateProfile(userId: string, updates: Partial<Profile>): Profile {
+  /**
+   * Self-service profile edits. Only personal fields can be changed here;
+   * name, role, job title and email are managed by the organisation.
+   */
+  public updateProfile(
+    userId: string,
+    updates: Partial<Pick<Profile, 'display_name' | 'city' | 'phone' | 'avatar_url' | 'availability_status'>>
+  ): Profile {
     const profile = this.profiles.find((p) => p.id === userId);
     if (!profile) {
       throw new Error(`User with ID ${userId} not found`);
     }
-    Object.assign(profile, updates, { updated_at: new Date().toISOString() });
-
-    this.recordAuditEvent('PROFILE_UPDATED', 'profile', userId, { updates });
-
+    const actor = this.getCurrentUser();
+    if (actor.id !== userId && actor.role !== 'CEO') {
+      throw new Error('You can only edit your own profile.');
+    }
+    const allowed = ['display_name', 'city', 'phone', 'avatar_url', 'availability_status'] as const;
+    const changed: string[] = [];
+    for (const key of allowed) {
+      if (!(key in updates)) continue;
+      const next = (updates as any)[key];
+      const value = typeof next === 'string' ? next.trim() : next;
+      if (key === 'display_name' && !value) throw new Error('Your display name can’t be empty.');
+      if ((profile as any)[key] !== (value || undefined)) {
+        (profile as any)[key] = value || (key === 'display_name' ? profile.full_name : undefined);
+        changed.push(key === 'avatar_url' ? 'photo' : key.replace('_', ' '));
+      }
+    }
+    if (changed.length) {
+      profile.updated_at = new Date().toISOString();
+      // Log which fields changed, never the values (photos are large and phone numbers are personal).
+      this.recordAuditEvent('PROFILE_UPDATED', 'profile', userId, { user_name: profile.full_name, changed: changed.join(', ') });
+    }
     return { ...profile };
   }
 
@@ -143,7 +171,7 @@ export class BBoxDataStore {
       email: data.email,
       designation: data.designation,
       role: data.role,
-      phone: data.phone || '+91 98000 00000',
+      phone: data.phone || '',
       city: data.city || 'Hyderabad',
       availability_status: 'available',
       avatar_url: data.avatar_url,
@@ -191,41 +219,186 @@ export class BBoxDataStore {
     });
   }
 
-  public createGroup(name: string, description: string, isPrivate: boolean = true): Group {
+  public createGroup(
+    name: string,
+    description: string,
+    isPrivate: boolean = true,
+    options: { avatarUrl?: string; members?: Array<{ userId: string; role: GroupRole }> } = {}
+  ): Group {
     const user = this.getCurrentUser();
     const perm = BBOX_GOVERNANCE.canCreateGroup(user.role);
     if (!perm.allowed) {
       throw new Error(perm.reason);
     }
+    const formatted = this.normaliseGroupName(name);
+    if (this.groups.some((g) => g.name.toLowerCase() === formatted.toLowerCase())) {
+      throw new Error(`A group called ${formatted.replace(/^#/, '')} already exists.`);
+    }
 
+    const now = new Date().toISOString();
     const newGroup: Group = {
       id: `g_${Date.now()}`,
       organisation_id: SEED_ORGANISATION.id,
-      name,
-      slug: name.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-      description,
+      name: formatted,
+      slug: formatted.replace(/^#/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      description: description.trim(),
       is_private: isPrivate,
       created_by: user.id,
-      created_at: new Date().toISOString(),
+      created_at: now,
+      avatar_url: options.avatarUrl,
       member_count: 1,
     };
 
     this.groups.push(newGroup);
-    this.groupMemberships.push({
-      id: `gm_${Date.now()}`,
-      group_id: newGroup.id,
-      user_id: user.id,
-      role_in_group: 'admin',
-      joined_at: new Date().toISOString(),
-    });
+    // The creator is always an admin.
+    this.groupMemberships.push({ id: `gm_${Date.now()}`, group_id: newGroup.id, user_id: user.id, role_in_group: 'admin', joined_at: now });
+    (options.members || [])
+      .filter((m) => m.userId !== user.id && this.profiles.some((p) => p.id === m.userId))
+      .forEach((m, i) => {
+        this.groupMemberships.push({ id: `gm_${Date.now()}_${i}`, group_id: newGroup.id, user_id: m.userId, role_in_group: m.role, joined_at: now });
+      });
+    this.syncMemberCount(newGroup.id);
 
     this.recordAuditEvent('GROUP_CREATED', 'group', newGroup.id, {
-      name,
+      name: formatted,
       creator: user.full_name,
       role: user.role,
+      members: newGroup.member_count,
     });
 
-    return newGroup;
+    return { ...newGroup };
+  }
+
+  // ------------------------------------------------------------------
+  // Group profile & membership management
+  // ------------------------------------------------------------------
+  private normaliseGroupName(name: string) {
+    const clean = name.trim().replace(/^#+/, '').replace(/\s+/g, '-');
+    if (!clean) throw new Error('Give the group a name.');
+    if (clean.length > 40) throw new Error('Keep the group name under 40 characters.');
+    return `#${clean}`;
+  }
+
+  private syncMemberCount(groupId: string) {
+    const g = this.groups.find((x) => x.id === groupId);
+    if (g) g.member_count = this.groupMemberships.filter((m) => m.group_id === groupId).length;
+  }
+
+  public getGroupById(groupId: string): Group | undefined {
+    const g = this.groups.find((x) => x.id === groupId);
+    return g ? { ...g } : undefined;
+  }
+
+  /** Position of the group in the org-wide list, used to give each group a stable colour. */
+  public getGroupIndex(groupId: string): number {
+    return Math.max(0, this.groups.findIndex((g) => g.id === groupId));
+  }
+
+  public getGroupMembers(groupId: string): GroupMember[] {
+    const order: Record<GroupRole, number> = { admin: 0, member: 1, viewer: 2 };
+    return this.groupMemberships
+      .filter((m) => m.group_id === groupId)
+      .map((m) => ({ profile: this.profiles.find((p) => p.id === m.user_id)!, role_in_group: m.role_in_group, joined_at: m.joined_at }))
+      .filter((m) => !!m.profile)
+      .sort((a, b) => order[a.role_in_group] - order[b.role_in_group] || a.profile.full_name.localeCompare(b.profile.full_name));
+  }
+
+  /** CEO, or an admin of this group who is allowed to manage membership. */
+  public canManageGroup(groupId: string, userId: string = this.currentUserId): boolean {
+    const user = this.profiles.find((p) => p.id === userId);
+    if (!user) return false;
+    const isAdmin = this.groupMemberships.some((m) => m.group_id === groupId && m.user_id === userId && m.role_in_group === 'admin');
+    return BBOX_GOVERNANCE.canManageGroupMembership(user.role, isAdmin).allowed;
+  }
+
+  private assertCanManage(groupId: string) {
+    if (!this.groups.some((g) => g.id === groupId)) throw new Error('Group not found');
+    if (!this.canManageGroup(groupId)) {
+      throw new Error('Only the CEO and group admins who are department heads can change this group.');
+    }
+  }
+
+  public updateGroup(groupId: string, patch: { name?: string; description?: string; is_private?: boolean; avatar_url?: string | null }): Group {
+    this.assertCanManage(groupId);
+    const g = this.groups.find((x) => x.id === groupId)!;
+    const changes: string[] = [];
+    if (patch.name !== undefined) {
+      const formatted = this.normaliseGroupName(patch.name);
+      if (formatted !== g.name) {
+        if (this.groups.some((x) => x.id !== groupId && x.name.toLowerCase() === formatted.toLowerCase())) {
+          throw new Error(`A group called ${formatted.replace(/^#/, '')} already exists.`);
+        }
+        g.name = formatted;
+        g.slug = formatted.replace(/^#/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        changes.push('name');
+      }
+    }
+    if (patch.description !== undefined && patch.description.trim() !== (g.description || '')) {
+      g.description = patch.description.trim();
+      changes.push('description');
+    }
+    if (patch.is_private !== undefined && patch.is_private !== g.is_private) {
+      g.is_private = patch.is_private;
+      changes.push('privacy');
+    }
+    if (patch.avatar_url !== undefined && (patch.avatar_url || undefined) !== g.avatar_url) {
+      g.avatar_url = patch.avatar_url || undefined;
+      changes.push('photo');
+    }
+    if (changes.length) {
+      this.recordAuditEvent('GROUP_UPDATED', 'group', groupId, { name: g.name, changed: changes.join(', '), by: this.getCurrentUser().full_name });
+    }
+    return { ...g };
+  }
+
+  public addGroupMembers(groupId: string, userIds: string[], role: GroupRole = 'member'): void {
+    this.assertCanManage(groupId);
+    const now = new Date().toISOString();
+    const added: string[] = [];
+    userIds.forEach((uid, i) => {
+      if (this.isUserGroupMember(groupId, uid)) return;
+      const p = this.profiles.find((x) => x.id === uid);
+      if (!p) return;
+      this.groupMemberships.push({ id: `gm_${Date.now()}_${i}`, group_id: groupId, user_id: uid, role_in_group: role, joined_at: now });
+      added.push(p.full_name);
+    });
+    this.syncMemberCount(groupId);
+    if (added.length) {
+      this.recordAuditEvent('GROUP_MEMBERS_ADDED', 'group', groupId, { members: added.join(', '), role, by: this.getCurrentUser().full_name });
+    }
+  }
+
+  public setGroupMemberRole(groupId: string, userId: string, role: GroupRole): void {
+    this.assertCanManage(groupId);
+    const m = this.groupMemberships.find((x) => x.group_id === groupId && x.user_id === userId);
+    if (!m) throw new Error('That person is not in this group.');
+    if (m.role_in_group === role) return;
+    const admins = this.groupMemberships.filter((x) => x.group_id === groupId && x.role_in_group === 'admin');
+    if (m.role_in_group === 'admin' && admins.length === 1) {
+      throw new Error('A group needs at least one admin. Make someone else an admin first.');
+    }
+    m.role_in_group = role;
+    this.recordAuditEvent('GROUP_ROLE_CHANGED', 'group', groupId, {
+      member: this.profiles.find((p) => p.id === userId)?.full_name,
+      role,
+      by: this.getCurrentUser().full_name,
+    });
+  }
+
+  public removeGroupMember(groupId: string, userId: string): void {
+    this.assertCanManage(groupId);
+    const m = this.groupMemberships.find((x) => x.group_id === groupId && x.user_id === userId);
+    if (!m) return;
+    const admins = this.groupMemberships.filter((x) => x.group_id === groupId && x.role_in_group === 'admin');
+    if (m.role_in_group === 'admin' && admins.length === 1) {
+      throw new Error('You can’t remove the only admin. Make someone else an admin first.');
+    }
+    this.groupMemberships = this.groupMemberships.filter((x) => x !== m);
+    this.syncMemberCount(groupId);
+    this.recordAuditEvent('GROUP_MEMBER_REMOVED', 'group', groupId, {
+      member: this.profiles.find((p) => p.id === userId)?.full_name,
+      by: this.getCurrentUser().full_name,
+    });
   }
 
   // ------------------------------------------------------------------
@@ -328,7 +501,7 @@ export class BBoxDataStore {
     topicId: string,
     content: string,
     messageType: Message['message_type'] = 'text',
-    attachment?: Partial<Attachment>
+    attachment?: Partial<Attachment> | Partial<Attachment>[]
   ): Message {
     const topic = this.topics.find((t) => t.id === topicId);
     if (!topic) {
@@ -358,33 +531,37 @@ export class BBoxDataStore {
 
     this.messages.push(newMessage);
 
-    if (attachment) {
-      const newAtt: Attachment = {
-        id: `att_${Date.now()}`,
-        topic_id: topicId,
-        message_id: newMessage.id,
-        uploader_id: user.id,
-        file_name: attachment.file_name || 'attachment',
-        file_size: attachment.file_size || 1024,
-        mime_type: attachment.mime_type || 'application/octet-stream',
-        storage_path: attachment.storage_path || `uploads/${attachment.file_name}`,
-        bucket_name: attachment.bucket_name || 'chat-attachments',
-        version: 1,
-        duration_seconds: attachment.duration_seconds,
-        waveform_data: attachment.waveform_data,
-        created_at: new Date().toISOString(),
-        uploader: user,
-      };
-      this.attachments.push(newAtt);
-      newMessage.attachments = [newAtt];
-      topic.attachment_count = (topic.attachment_count || 0) + 1;
+    const incoming = attachment ? (Array.isArray(attachment) ? attachment : [attachment]) : [];
+    if (incoming.length > 0) {
+      newMessage.attachments = incoming.map((att, i) => {
+        const newAtt: Attachment = {
+          id: `att_${Date.now()}_${i}`,
+          topic_id: topicId,
+          message_id: newMessage.id,
+          uploader_id: user.id,
+          file_name: att.file_name || 'attachment',
+          file_size: att.file_size || 1024,
+          mime_type: att.mime_type || 'application/octet-stream',
+          storage_path: att.storage_path || `uploads/${att.file_name}`,
+          bucket_name: att.bucket_name || 'chat-attachments',
+          version: 1,
+          duration_seconds: att.duration_seconds,
+          waveform_data: att.waveform_data,
+          created_at: new Date().toISOString(),
+          uploader: user,
+        };
+        this.attachments.push(newAtt);
+        return newAtt;
+      });
+      topic.attachment_count = (topic.attachment_count || 0) + incoming.length;
       if (messageType === 'voice') {
         topic.has_voice = true;
       }
     }
 
     topic.message_count = (topic.message_count || 0) + 1;
-    topic.latest_message = content;
+    topic.latest_message =
+      content || (incoming.length > 0 ? `📎 ${incoming.map((a) => a.file_name).join(', ')}` : content);
     topic.last_activity_at = newMessage.created_at;
 
     return newMessage;
@@ -433,6 +610,63 @@ export class BBoxDataStore {
   // ------------------------------------------------------------------
   // Employee Lifecycle: Verified CEO Approval
   // ------------------------------------------------------------------
+  /** Names of the groups a person belongs to (used to show offboarding impact). */
+  public getGroupNamesForUser(userId: string): string[] {
+    const ids = new Set(this.groupMemberships.filter((gm) => gm.user_id === userId).map((gm) => gm.group_id));
+    return this.groups.filter((g) => ids.has(g.id)).map((g) => g.name);
+  }
+
+  /**
+   * What someone is up to, as far as the current user is allowed to see:
+   * only topics in groups the viewer can open are counted.
+   */
+  public getPersonActivity(userId: string): {
+    openTasks: Array<{ id: string; title: string; status: TaskItem['status']; due_date?: string; topic_id: string; topic_title: string }>;
+    lastMessage: { at: string; topic_id: string; topic_title: string; group_name: string } | null;
+    messagesLast30d: number;
+    sharedGroups: string[];
+  } {
+    const viewer = this.getCurrentUser();
+    const visibleGroups = new Map(this.getGroupsForCurrentUser().map((g) => [g.id, g]));
+    const visibleTopics = new Map(this.topics.filter((t) => visibleGroups.has(t.group_id)).map((t) => [t.id, t]));
+
+    const openTasks = this.tasks
+      .filter((t) => t.assignee_id === userId && t.status !== 'completed' && visibleTopics.has(t.topic_id))
+      .sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999'))
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        status: t.status,
+        due_date: t.due_date,
+        topic_id: t.topic_id,
+        topic_title: visibleTopics.get(t.topic_id)!.title,
+      }));
+
+    const theirs = this.messages.filter((m) => m.sender_id === userId && !m.is_deleted && visibleTopics.has(m.topic_id));
+    const latest = theirs.reduce<Message | null>((best, m) => (!best || m.created_at > best.created_at ? m : best), null);
+    const since = Date.now() - 30 * 24 * 3600 * 1000;
+
+    const mine = new Set(this.groupMemberships.filter((gm) => gm.user_id === viewer.id).map((gm) => gm.group_id));
+    const sharedGroups =
+      userId === viewer.id
+        ? []
+        : this.groups
+            .filter((g) => mine.has(g.id) && this.groupMemberships.some((gm) => gm.group_id === g.id && gm.user_id === userId))
+            .map((g) => g.name);
+
+    return {
+      openTasks,
+      lastMessage: latest
+        ? (() => {
+            const topic = visibleTopics.get(latest.topic_id)!;
+            return { at: latest.created_at, topic_id: topic.id, topic_title: topic.title, group_name: visibleGroups.get(topic.group_id)?.name || '' };
+          })()
+        : null,
+      messagesLast30d: theirs.filter((m) => new Date(m.created_at).getTime() >= since).length,
+      sharedGroups,
+    };
+  }
+
   public getLifecycleRequests(): EmployeeLifecycleRequest[] {
     const user = this.getCurrentUser();
     if (user.role !== 'CEO' && user.role !== 'HR') {
@@ -524,6 +758,7 @@ export class BBoxDataStore {
       'employee_lifecycle_request',
       requestId,
       {
+        targetUser: this.profiles.find((p) => p.id === request.target_user_id)?.full_name,
         verifiedBy: user.full_name,
         action: approve ? 'APPROVED' : 'REJECTED',
         notes: notes || 'No notes provided',
@@ -668,6 +903,23 @@ export class BBoxDataStore {
           parentRequest.title,
           `Official decision approved through multi-step review: ${comments || 'All approval criteria satisfied.'}`
         );
+      } else {
+        // Hand over to the next approver in order
+        const next = [...(parentRequest.steps || [])]
+          .sort((x, y) => x.step_order - y.step_order)
+          .find((s) => s.status === 'pending');
+        if (next) {
+          this.notifications.unshift({
+            id: `notif_${Date.now()}`,
+            user_id: next.approver_id,
+            type: 'approval_required',
+            title: `Approval Required: ${parentRequest.title}`,
+            body: `${user.full_name} approved their step. It now needs your sign-off.`,
+            topic_id: parentRequest.topic_id,
+            read: false,
+            created_at: new Date().toISOString(),
+          });
+        }
       }
     }
 
@@ -835,46 +1087,102 @@ export class BBoxDataStore {
   // ------------------------------------------------------------------
   // Phase 4: File Library & Versioning
   // ------------------------------------------------------------------
+  /** Every file in topics the current user can open, newest first. */
   public getAllAttachments(): Attachment[] {
-    const user = this.getCurrentUser();
-    // Return attachments from groups the user can access
-    return this.attachments.map((att) => {
-      const topic = this.topics.find((t) => t.id === att.topic_id);
-      return {
-        ...att,
-        uploader: this.profiles.find((p) => p.id === att.uploader_id),
-        versions: this.attachmentVersions.filter((v) => v.attachment_id === att.id),
-      };
-    });
+    const visibleGroups = new Map(this.getGroupsForCurrentUser().map((g) => [g.id, g]));
+    return this.attachments
+      .map((att) => {
+        const topic = this.topics.find((t) => t.id === att.topic_id);
+        const group = topic ? visibleGroups.get(topic.group_id) : undefined;
+        if (!topic || !group) return null;
+        return {
+          ...att,
+          uploader: this.profiles.find((p) => p.id === att.uploader_id),
+          versions: this.attachmentVersions.filter((v) => v.attachment_id === att.id),
+          topic_title: topic.title,
+          group_id: group.id,
+          group_name: group.name,
+        } as Attachment;
+      })
+      .filter((a): a is Attachment => !!a)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
 
+  /** Version history, newest first. The current file always appears, even if it was never revised. */
   public getAttachmentVersions(attachmentId: string): AttachmentVersion[] {
-    return this.attachmentVersions
-      .filter((v) => v.attachment_id === attachmentId)
-      .map((v) => ({
-        ...v,
-        uploader: this.profiles.find((p) => p.id === v.uploaded_by),
-      }));
+    const att = this.attachments.find((a) => a.id === attachmentId);
+    const list = this.attachmentVersions.filter((v) => v.attachment_id === attachmentId);
+    if (att && !list.some((v) => v.version === (att.version || 1))) {
+      list.push({
+        id: `${att.id}_current`,
+        attachment_id: att.id,
+        version: att.version || 1,
+        storage_path: att.storage_path,
+        file_size: att.file_size,
+        uploaded_by: att.uploader_id,
+        change_summary: (att.version || 1) === 1 ? 'Original upload' : '',
+        created_at: att.created_at,
+      });
+    }
+    return list
+      .sort((a, b) => b.version - a.version)
+      .map((v) => ({ ...v, uploader: this.profiles.find((p) => p.id === v.uploaded_by) }));
   }
 
-  public uploadNewAttachmentVersion(attachmentId: string, summary: string): AttachmentVersion {
+  /**
+   * Adds a new version of a file. The previous file is kept in the history so it
+   * can still be downloaded.
+   */
+  public uploadNewAttachmentVersion(
+    attachmentId: string,
+    summary: string,
+    file?: { file_name?: string; file_size: number; mime_type?: string; storage_path: string; bucket_name?: Attachment['bucket_name'] }
+  ): AttachmentVersion {
     const user = this.getCurrentUser();
     const att = this.attachments.find((a) => a.id === attachmentId);
     if (!att) {
-      throw new Error('Attachment not found');
+      throw new Error('File not found');
+    }
+    const topic = this.topics.find((t) => t.id === att.topic_id);
+    if (!topic || !this.getGroupsForCurrentUser().some((g) => g.id === topic.group_id)) {
+      throw new Error('You don’t have access to this file.');
+    }
+    if (!summary.trim()) {
+      throw new Error('Say what changed in this version.');
     }
 
-    const nextVersion = (att.version || 1) + 1;
+    // Keep the outgoing version in the history before replacing it.
+    const current = att.version || 1;
+    if (!this.attachmentVersions.some((v) => v.attachment_id === att.id && v.version === current)) {
+      this.attachmentVersions.push({
+        id: `ver_${att.id}_${current}`,
+        attachment_id: att.id,
+        version: current,
+        storage_path: att.storage_path,
+        file_size: att.file_size,
+        uploaded_by: att.uploader_id,
+        change_summary: current === 1 ? 'Original upload' : '',
+        created_at: att.created_at,
+      });
+    }
+
+    const nextVersion = current + 1;
     att.version = nextVersion;
+    if (file) {
+      att.storage_path = file.storage_path;
+      att.file_size = file.file_size;
+      if (file.mime_type) att.mime_type = file.mime_type;
+      if (file.bucket_name) att.bucket_name = file.bucket_name;
+    }
 
     const newVer: AttachmentVersion = {
       id: `ver_${Date.now()}`,
       attachment_id: attachmentId,
       version: nextVersion,
-      storage_path: `documents/v${nextVersion}/${att.file_name}`,
-      file_size: att.file_size + 150000,
+      storage_path: file?.storage_path || `documents/v${nextVersion}/${att.file_name}`,
+      file_size: file?.file_size || att.file_size,
       uploaded_by: user.id,
-      change_summary: summary,
+      change_summary: summary.trim(),
       created_at: new Date().toISOString(),
       uploader: user,
     };
@@ -884,7 +1192,7 @@ export class BBoxDataStore {
     this.recordAuditEvent('FILE_NEW_VERSION_UPLOADED', 'attachment', attachmentId, {
       fileName: att.file_name,
       version: nextVersion,
-      summary,
+      summary: summary.trim(),
       uploader: user.full_name,
     });
 
@@ -895,7 +1203,58 @@ export class BBoxDataStore {
   // Phase 4: Organisation Retention Policies & Settings
   // ------------------------------------------------------------------
   public getRetentionPolicies(): RetentionPolicy[] {
-    return [...this.retentionPolicies];
+    return this.retentionPolicies.map((p) => ({ ...p }));
+  }
+
+  /** CEO only: change how long a category of records is kept. */
+  public updateRetentionPolicy(id: string, updates: { retention_days?: number; auto_archive?: boolean }): RetentionPolicy {
+    const user = this.getCurrentUser();
+    if (user.role !== 'CEO') throw new Error('Only the CEO can change data retention rules.');
+    const policy = this.retentionPolicies.find((p) => p.id === id);
+    if (!policy) throw new Error('Retention rule not found');
+    const before = { retention_days: policy.retention_days, auto_archive: policy.auto_archive };
+    if (updates.retention_days !== undefined) {
+      if (!Number.isFinite(updates.retention_days) || updates.retention_days < 30) throw new Error('Keep records for at least 30 days.');
+      policy.retention_days = Math.round(updates.retention_days);
+    }
+    if (updates.auto_archive !== undefined) policy.auto_archive = updates.auto_archive;
+    this.recordAuditEvent('RETENTION_POLICY_UPDATED', 'retention_policy', id, {
+      category: policy.entity_type,
+      from_days: before.retention_days,
+      to_days: policy.retention_days,
+      auto_archive: policy.auto_archive,
+    });
+    return { ...policy };
+  }
+
+  public getOrganisation(): Organisation {
+    return { ...this.organisation };
+  }
+
+  /** CEO only: edit the organisation's display details. */
+  public updateOrganisation(updates: { name?: string; hq_location?: string }): Organisation {
+    const user = this.getCurrentUser();
+    if (user.role !== 'CEO') throw new Error('Only the CEO can edit organisation details.');
+    const changed: string[] = [];
+    if (updates.name !== undefined) {
+      const name = updates.name.trim();
+      if (name.length < 2) throw new Error('The organisation needs a name.');
+      if (name !== this.organisation.name) {
+        this.organisation.name = name;
+        changed.push('name');
+      }
+    }
+    if (updates.hq_location !== undefined) {
+      const hq = updates.hq_location.trim();
+      if (hq !== this.organisation.hq_location) {
+        this.organisation.hq_location = hq;
+        changed.push('headquarters');
+      }
+    }
+    if (changed.length) {
+      this.recordAuditEvent('ORG_UPDATED', 'organisation', this.organisation.id, { changed: changed.join(', '), name: this.organisation.name });
+    }
+    return { ...this.organisation };
   }
 
   // ------------------------------------------------------------------
@@ -957,6 +1316,7 @@ export class BBoxDataStore {
     this.notifications = [...SEED_NOTIFICATIONS];
     this.lifecycleRequests = [...SEED_LIFECYCLE_REQUESTS];
     this.auditEvents = [...SEED_AUDIT_EVENTS];
+    this.organisation = { ...SEED_ORGANISATION };
     this.currentUserId = 'a1111111-1111-1111-1111-111111111111';
   }
 }
