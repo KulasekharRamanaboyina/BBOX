@@ -1,5 +1,5 @@
 -- ====================================================================
--- BBOX 2.0 (Business Box) — Enterprise Governance & Communication Schema
+-- 5M BBOX 2.0 (Business Box) — Enterprise Governance & Communication Schema
 -- Multi-Tenant PostgreSQL Schema with Strict Row-Level Security (RLS)
 -- Roles: CEO, HOD, HR, MEMBER
 -- ====================================================================

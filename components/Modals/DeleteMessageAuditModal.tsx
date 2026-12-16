@@ -74,7 +74,7 @@ export function DeleteMessageAuditModal({
           <div className="p-3 rounded-lg bg-[#FDF8EE] border border-amber-800/40 text-[#9A651B] text-[11px] flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <p>
-              In BBOX, regular members cannot delete messages. As <span className="font-semibold">{currentUser.role}</span>, this action will soft-delete the content and log an irreversible audit trail entry with your identity and reason.
+              In 5M BBOX, regular members cannot delete messages. As <span className="font-semibold">{currentUser.role}</span>, this action will soft-delete the content and log an irreversible audit trail entry with your identity and reason.
             </p>
           </div>
 

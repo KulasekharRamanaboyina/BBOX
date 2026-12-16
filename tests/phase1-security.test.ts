@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { bboxStore } from '../lib/store';
 import { BBOX_GOVERNANCE } from '../lib/permissions';
 
-describe('BBOX 2.0 — Phase 1 Security & Governance Verification', () => {
+describe('5M BBOX 2.0 — Phase 1 Security & Governance Verification', () => {
   beforeEach(() => {
     bboxStore.resetToSeed();
   });

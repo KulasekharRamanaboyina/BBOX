@@ -1,5 +1,5 @@
 /**
- * BBOX Multi-City Remote Work Helpers
+ * 5M BBOX Multi-City Remote Work Helpers
  * Handles UTC timestamp conversion to user local timezones (IST, GMT, EST, etc.)
  * Provides delivery status indicators (sent, delivered, read)
  */
@@ -60,7 +60,7 @@ export function getDeliveryIndicator(status: DeliveryStatus): DeliveryIndicator 
       return { status: 'delivered', label: 'Delivered to devices', iconType: 'double_tick' };
     case 'sent':
     default:
-      return { status: 'sent', label: 'Sent to BBOX server', iconType: 'single_tick' };
+      return { status: 'sent', label: 'Sent to 5M BBOX server', iconType: 'single_tick' };
   }
 }
 

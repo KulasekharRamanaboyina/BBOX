@@ -72,7 +72,7 @@ export function formatBytes(bytes: number) {
 export function validateUpload(file: { name: string; type: string; size: number }): string | null {
   const mime = normalizeMime(file);
   if (mime.startsWith('video/')) {
-    return `"${file.name}" is a video. Videos can't be shared in BBOX.`;
+    return `"${file.name}" is a video. Videos can't be shared in 5M BBOX.`;
   }
   const allowed = isImageMime(mime) || (DOCUMENT_MIME as readonly string[]).includes(mime);
   if (!allowed) {

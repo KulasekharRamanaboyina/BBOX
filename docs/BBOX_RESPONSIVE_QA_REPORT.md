@@ -1,4 +1,4 @@
-# BBOX Responsive QA Report
+# 5M BBOX Responsive QA Report
 
 - **Theme**: Cobalt & Slate (`#F8F9FF`, `#EFF4FF`, `#E5EEFF`, `#022448`, `#0B1C30`, `#C4C6CF`).
 - **Desktop (`1440px`, `1280px`)**: Three-column layout (`LeftRail`, `MiddleInbox`, `RightDiscussion`) renders cleanly.

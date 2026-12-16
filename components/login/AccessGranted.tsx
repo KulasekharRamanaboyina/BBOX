@@ -22,7 +22,7 @@ const FACES = [
 const STEPS = [
   { label: 'Credentials verified', at: 0.35 },
   { label: 'Session secured', at: 0.7 },
-  { label: 'Opening BBOX', at: 1.05 },
+  { label: 'Opening 5M BBOX', at: 1.05 },
 ];
 
 const STREAKS = [8, 19, 31, 44, 57, 68, 79, 91];
@@ -93,7 +93,7 @@ export function AccessGranted({ name, origin, onDone }: Props) {
       <div className={s.copy}>
         <p className={s.eyebrow}>Access granted</p>
         <h2 className={s.title}>
-          <span>{name ? `Welcome back, ${name}` : 'Welcome to BBOX'}</span>
+          <span>{name ? `Welcome back, ${name}` : 'Welcome to 5M BBOX'}</span>
         </h2>
         <div className={s.steps}>
           {STEPS.map((st) => (

@@ -1,3 +1,4 @@
+import { navigateDropdown } from '@/components/ui/dropdownKeys';
 import React, { useMemo, useRef, useState } from 'react';
 import { Search, X, Crown, UserPlus } from 'lucide-react';
 import { GroupRole, Profile } from '@/types';
@@ -70,7 +71,19 @@ export function PeopleSearch({
   }, [q, candidates]);
 
   return (
-    <div className="relative">
+    <div className="relative" data-dropdown
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={event => {
+        navigateDropdown(event);
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          event.currentTarget.querySelector('input')?.focus();
+          setOpen(false);
+        }
+      }}
+    >
       <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-3 pointer-events-none" />
       <input
         ref={inputRef}
@@ -80,9 +93,8 @@ export function PeopleSearch({
           setQ(e.target.value);
           setOpen(true);
         }}
-        onFocus={() => q && setOpen(true)}
+        onFocus={() => setOpen(true)}
         onClick={() => setOpen(true)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 120)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && results[0]) {
             e.preventDefault();
@@ -90,14 +102,13 @@ export function PeopleSearch({
             setQ('');
             setOpen(false);
           }
-          if (e.key === 'Escape') setOpen(false);
         }}
         placeholder={placeholder}
         aria-label="Search people"
-        className="w-full h-10 pl-9 pr-3 rounded-xl border border-line bg-white text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-navy focus:ring-4 focus:ring-navy/10 transition"
+        className="w-full h-10 pl-9 pr-3 rounded-xl border border-line bg-white text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 transition"
       />
       {open && (
-        <div className="absolute z-20 left-0 right-0 mt-1.5 bg-white border border-line rounded-xl shadow-pop overflow-hidden max-h-64 overflow-y-auto">
+        <div className="dropdown-panel absolute z-20 left-0 right-0 mt-1.5 max-h-[min(18rem,45dvh)]">
           {candidates.length === 0 ? (
             <p className="px-3.5 py-3 text-[13px] text-ink-3">Everyone is already in this group.</p>
           ) : results.length === 0 ? (
@@ -113,7 +124,7 @@ export function PeopleSearch({
                   setQ('');
                   setOpen(false);
                 }}
-                className="w-full flex items-center gap-3 px-3.5 py-2 text-left hover:bg-canvas transition"
+                className="dropdown-item"
               >
                 <Avatar name={p.full_name} src={p.avatar_url} size="sm" presenceId={p.id} />
                 <span className="min-w-0 flex-1">

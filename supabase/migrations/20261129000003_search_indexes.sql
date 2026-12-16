@@ -1,5 +1,5 @@
 -- ====================================================================
--- BBOX — PostgreSQL Full-Text Search Indexes (Additive)
+-- 5M BBOX — PostgreSQL Full-Text Search Indexes (Additive)
 -- All queries remain strictly governed by existing RLS policies.
 -- ====================================================================
 

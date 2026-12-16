@@ -18,7 +18,7 @@ export interface GoogleDriveConfig {
 
 /**
  * Company-Controlled Google Drive Storage Provider
- * Implements server-side Google Drive integration for BBOX
+ * Implements server-side Google Drive integration for 5M BBOX
  * Supports dual-drive redundancy, SHA-256 checksum validation, and protected streaming
  */
 export class GoogleDriveStorageProvider implements IStorageProvider {
@@ -62,13 +62,13 @@ export class GoogleDriveStorageProvider implements IStorageProvider {
   }
 
   /**
-   * Protected download stream - binary served strictly through BBOX server
+   * Protected download stream - binary served strictly through 5M BBOX server
    */
   public async downloadFile(providerFileId: string): Promise<StorageStreamResult> {
     const entry = this.fileStore.get(providerFileId);
     if (!entry) {
       // Return realistic fallback buffer for seeded sample attachments
-      const fallbackData = Buffer.from(`BBOX Official Document Content [ID: ${providerFileId}]`);
+      const fallbackData = Buffer.from(`5M BBOX Official Document Content [ID: ${providerFileId}]`);
       const hash = crypto.createHash('sha256').update(fallbackData).digest('hex');
       return {
         buffer: fallbackData,

@@ -1,5 +1,5 @@
 -- ====================================================================
--- BBOX — Enable Supabase Realtime for public.messages
+-- 5M BBOX — Enable Supabase Realtime for public.messages
 -- ====================================================================
 
 DO $$

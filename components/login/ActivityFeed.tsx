@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, FileText, MessageSquare, ShieldCheck, Stamp } from 'lucide-react';
 import s from './login-motion.module.css';
 
-/** Sample activity that shows what BBOX is for. Illustrative only: no real people or records. */
+/** Sample activity that shows what 5M BBOX is for. Illustrative only: no real people or records. */
 const ITEMS = [
   { Icon: Stamp, title: 'Budget revision approved', meta: 'Finance & Accounts', tone: 'gold' },
   { Icon: FileText, title: 'Shot list v3 shared with the team', meta: 'Production & VFX', tone: 'navy' },
@@ -34,7 +34,7 @@ export function ActivityFeed() {
     <div aria-hidden className={`relative w-[300px] ${s.enter}`} style={{ '--at': '0.8s' } as React.CSSProperties}>
       <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50 mb-3">
         <span className={s.liveDot} />
-        Live in BBOX
+        Live in 5M BBOX
       </p>
       <div className="relative h-[196px]">
         {visible.map(({ n, item }, i) => (

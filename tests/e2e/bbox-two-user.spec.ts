@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('BBOX Two-User & Responsive E2E', () => {
+test.describe('5M BBOX Two-User & Responsive E2E', () => {
   test('HOD and MEMBER sign in independently and pass desktop/mobile responsive checks', async ({ browser }) => {
     const hodEmail = process.env.E2E_HOD_EMAIL;
     const hodPassword = process.env.E2E_HOD_PASSWORD;

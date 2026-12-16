@@ -323,7 +323,7 @@ export default function LoginPage() {
             <img src="/5m-collective-logo.png" alt="" className="w-full h-full object-contain p-1" />
           </div>
           <div>
-            <p className="font-bold text-lg leading-tight">BBOX</p>
+            <p className="font-bold text-lg leading-tight">5M BBOX</p>
             <p className="text-sm text-white/60">5M Collective</p>
           </div>
         </div>
@@ -380,7 +380,7 @@ export default function LoginPage() {
               <img src="/5m-collective-logo.png" alt="" className="w-full h-full object-contain p-1" />
             </div>
             <div>
-              <p className="font-bold text-ink leading-tight">BBOX</p>
+              <p className="font-bold text-ink leading-tight">5M BBOX</p>
               <p className="text-xs text-ink-3">5M Collective</p>
             </div>
           </div>
@@ -631,7 +631,7 @@ export default function LoginPage() {
                     id="department"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
-                    className={`${inputCls} appearance-none`}
+                    className={inputCls}
                   >
                     {DEPARTMENTS.map((dept) => (
                       <option key={dept.slug} value={dept.slug}>

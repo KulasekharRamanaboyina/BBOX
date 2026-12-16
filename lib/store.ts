@@ -68,7 +68,7 @@ const PLACEHOLDER_USER: Profile = {
 };
 
 /**
- * BBOX Core Governance Store
+ * 5M BBOX Core Governance Store
  * Enforces PostgreSQL RLS logic, HR boundary confinement, and CEO approval constraints
  */
 export class BBoxDataStore {

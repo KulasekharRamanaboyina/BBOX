@@ -3,7 +3,7 @@ import { OrgRole } from '@/types';
 export type StorageProviderType = 'google_drive_primary' | 'google_drive_backup' | 'supabase_storage' | 'cloudflare_r2';
 
 export interface StorageFileMetadata {
-  id: string; // Provider-independent BBOX UUID
+  id: string; // Provider-independent 5M BBOX UUID
   fileName: string;
   mimeType: string;
   fileSize: number;

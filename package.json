@@ -1,5 +1,5 @@
 {
-  "name": "5mc-bbox",
+  "name": "5m-bbox",
   "version": "2.0.0",
   "private": true,
   "scripts": {
@@ -20,6 +20,7 @@
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tailwind-merge": "^3.0.2",
+    "unicode-emoji-json": "^0.9.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {

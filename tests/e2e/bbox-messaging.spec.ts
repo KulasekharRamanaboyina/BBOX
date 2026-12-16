@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('BBOX Live Two-User Messaging E2E', () => {
+test.describe('5M BBOX Live Two-User Messaging E2E', () => {
   test('HOD sends a message, MEMBER receives it in realtime, and both persist after refresh', async ({ browser }) => {
     const hodEmail = process.env.E2E_HOD_EMAIL;
     const hodPassword = process.env.E2E_HOD_PASSWORD;

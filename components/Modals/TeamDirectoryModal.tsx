@@ -1327,7 +1327,7 @@ function PersonDetail({
             />
           )}
           {!person.invited && <InfoRow icon={MapPin} label="Based in" value={person.city} />}
-          {!person.invited && joined && <InfoRow icon={CalendarDays} label="On BBOX since" value={joined} />}
+          {!person.invited && joined && <InfoRow icon={CalendarDays} label="On 5M BBOX since" value={joined} />}
         </div>
 
         {/* Groups */}
@@ -1529,7 +1529,7 @@ function InviteForm({
         const json = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(json.error || 'Could not send the invitation.');
         const who = name.trim();
-        if (json.outcome === 'joined') onInvited(null, `${who} already had a BBOX login and has been added as ${ROLE_META[role].label}.`);
+        if (json.outcome === 'joined') onInvited(null, `${who} already had a 5M BBOX login and has been added as ${ROLE_META[role].label}.`);
         else if (json.emailSent) onInvited(null, `${who} is invited. An email is on its way to ${email.trim()}.`);
         else onInvited(null, json.warning || `${who} is invited.`);
         return;
@@ -1581,7 +1581,7 @@ function InviteForm({
           </button>
           <div className="min-w-0">
             <h3 className="text-lg font-extrabold tracking-tight text-ink">Invite someone</h3>
-            <p className="text-[13px] text-ink-3">They’ll get access to BBOX and join the general group. Photo is optional.</p>
+            <p className="text-[13px] text-ink-3">They’ll get access to 5M BBOX and join the general group. Photo is optional.</p>
           </div>
         </div>
 

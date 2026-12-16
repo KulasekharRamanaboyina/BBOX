@@ -1,7 +1,7 @@
-# 5MC BBOX — 5M Collective
+# 5M BBOX
 ### Enterprise-Grade Official Team Communication, Decisions & Document Management
 
-**5MC BBOX** is the secure, official communication and decision management platform built for **5M Collective**. It combines the agility of workplace messaging and audio voice notes with email-style subject threading, multi-step executive approval chains, corporate document versioning, and Progressive Web App (PWA) cross-platform installation.
+**5M BBOX** is the secure, official communication and decision management platform built for **5M Collective**. It combines the agility of workplace messaging and audio voice notes with email-style subject threading, multi-step executive approval chains, corporate document versioning, and Progressive Web App (PWA) cross-platform installation.
 
 ---
 
@@ -27,9 +27,9 @@ Open [http://localhost:3000](http://localhost:3000) in your web browser.
 
 ---
 
-## 2. Installing the 5MC BBOX PWA (Mobile & Desktop)
+## 2. Installing the 5M BBOX PWA (Mobile & Desktop)
 
-No App Store or Google Play downloads required. 5MC BBOX installs directly from your browser:
+No App Store or Google Play downloads required. 5M BBOX installs directly from your browser:
 
 - **On iPhone / iPad (Safari)**:
   1. Open the application link in Safari.
@@ -37,7 +37,7 @@ No App Store or Google Play downloads required. 5MC BBOX installs directly from 
   3. Tap **"Add to Home Screen"** → Tap **"Add"**.
 - **On Android (Chrome / Edge)**:
   1. Open the app link in Chrome.
-  2. Tap the install banner: **"Install 5MC BBOX"** (or tap the 3 dots menu → **"Install App"**).
+  2. Tap the install banner: **"Install 5M BBOX"** (or tap the 3 dots menu → **"Install App"**).
 - **On Mac & Windows (Chrome / Edge)**:
   1. Click the **Install** icon in the browser address bar.
   2. The app opens in an isolated desktop window and pins to your Dock / Taskbar.

@@ -42,7 +42,7 @@ export interface LiveSnapshot {
 export type LiveLoadResult =
   | { status: 'ok'; snapshot: LiveSnapshot }
   | { status: 'signed-out' }
-  /** Signed in, but there's no BBOX profile or active organisation membership for this account yet. */
+  /** Signed in, but there's no 5M BBOX profile or active organisation membership for this account yet. */
   | { status: 'not-set-up'; email: string }
   | { status: 'error'; message: string };
 

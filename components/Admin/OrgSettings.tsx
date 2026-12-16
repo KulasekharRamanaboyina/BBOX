@@ -1,5 +1,6 @@
 'use client';
 
+import { navigateDropdown } from '@/components/ui/dropdownKeys';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
@@ -68,7 +69,7 @@ const SECTIONS: { id: SectionId; label: string; hint: string; Icon: React.Elemen
   { id: 'account', label: 'Your account', hint: 'Profile, status, sign out', Icon: UserCircle2 },
   { id: 'organisation', label: 'Organisation', hint: 'Name, address and size', Icon: Building2 },
   { id: 'groups', label: 'Groups', hint: 'Members and admins', Icon: Hash },
-  { id: 'preferences', label: 'Your preferences', hint: 'How BBOX looks for you', Icon: SlidersHorizontal },
+  { id: 'preferences', label: 'Your preferences', hint: 'How 5M BBOX looks for you', Icon: SlidersHorizontal },
   { id: 'roles', label: 'Roles & permissions', hint: 'Who can do what', Icon: KeyRound },
   { id: 'retention', label: 'Data retention', hint: 'How long records are kept', Icon: Archive },
   { id: 'storage', label: 'Storage', hint: 'Files and upload limits', Icon: HardDrive },
@@ -112,21 +113,32 @@ export function OrgSettings({
   }, [toast]);
 
   const searchBox = (
-    <div className="relative">
+    <div className="relative" data-dropdown
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFind('');
+      }}
+      onKeyDown={event => {
+        navigateDropdown(event);
+        if (event.key === 'Escape') {
+          event.stopPropagation();
+          event.currentTarget.querySelector('input')?.focus();
+          setFind('');
+        }
+      }}
+    >
       <Search className="w-4 h-4 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
       <input
         value={find}
         onChange={(e) => setFind(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && results[0]) setSection(results[0].section);
-          if (e.key === 'Escape') setFind('');
         }}
         placeholder="Find a setting…"
         aria-label="Find a setting"
         className="w-full h-10 pl-9 pr-3 rounded-xl bg-white border border-line text-sm text-ink placeholder:text-ink-3 shadow-card focus:outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 transition"
       />
       {fq && (
-        <div className="absolute z-[10] left-0 right-0 top-full mt-1.5 rounded-xl bg-white ring-1 ring-line shadow-pop p-1 animate-fade-in" role="listbox" aria-label="Matching settings">
+        <div className="dropdown-panel absolute z-[10] left-0 right-0 top-full mt-1.5 max-h-[min(20rem,45dvh)] motion-safe:animate-fade-in" role="listbox" aria-label="Matching settings">
           {results.length === 0 ? (
             <p className="px-3 py-2.5 text-[12.5px] text-ink-3">No setting matches “{find.trim()}”.</p>
           ) : (
@@ -137,8 +149,9 @@ export function OrgSettings({
                   key={r.label}
                   role="option"
                   aria-selected={false}
+                  onMouseDown={event => event.preventDefault()}
                   onClick={() => setSection(r.section)}
-                  className="w-full text-left flex items-center gap-2.5 px-3 py-2 rounded-lg hover:bg-gold-50 transition"
+                  className="dropdown-item"
                 >
                   <sec.Icon className="w-4 h-4 text-ink-3 shrink-0" />
                   <span className="min-w-0">
@@ -430,7 +443,7 @@ function OrganisationSection({ isCeo, onSaved, onError }: { isCeo: boolean; onSa
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CalendarDays className="w-4 h-4 text-ink-3" />
-                  On BBOX since {new Date(org.created_at).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
+                  On 5M BBOX since {new Date(org.created_at).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
                 </span>
               </div>
               {lastChange('ORG_UPDATED') && (
@@ -622,7 +635,7 @@ function PreferencesSection({ sidebarCollapsed, onToggleSidebar, onSaved }: { si
         <ShortcutsCard />
       </div>
       <div className="flex items-center justify-between gap-3 rounded-2xl bg-white ring-1 ring-line px-5 py-3.5">
-        <div className="text-[13px] text-ink-2">Put your layout back the way it was when you first opened BBOX.</div>
+        <div className="text-[13px] text-ink-2">Put your layout back the way it was when you first opened 5M BBOX.</div>
         <button onClick={reset} className="btn-secondary h-9 px-3.5 rounded-xl text-sm inline-flex items-center gap-1.5 shrink-0">
           <RotateCcw className="w-3.5 h-3.5" />
           Reset
@@ -963,7 +976,7 @@ function SecuritySection() {
     {
       Icon: Archive,
       title: 'Activity log can’t be changed',
-      body: 'Entries can be added but never edited or deleted by anyone using BBOX.',
+      body: 'Entries can be added but never edited or deleted by anyone using 5M BBOX.',
     },
     {
       Icon: Link2,

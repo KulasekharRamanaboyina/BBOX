@@ -4,53 +4,30 @@ import {
   Plus,
   Lock,
   Inbox,
-  AlertCircle,
-  FolderOpen,
-  Users,
-  ShieldCheck,
-  CheckSquare,
-  History,
-  Settings,
-  UserCheck,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
   ChevronDown,
   Search,
-  LogOut,
 } from 'lucide-react';
-import { Group, Profile } from '@/types';
-import { Avatar } from './ui/Avatar';
+import { Group, Profile, PriorityLevel } from '@/types';
 import { GroupAvatar } from './ui/GroupAvatar';
 import { bboxStore } from '@/lib/store';
-import { useSelfStatusLabel } from './Presence/StatusDialog';
-import { signOut } from './Header';
 
 interface LeftRailProps {
   groups: Group[];
-  allOrgGroups: Group[];
   selectedGroupId: string | null;
   activeSmartView: string | null;
   currentUser: Profile;
   onSelectGroup: (groupId: string) => void;
   onSelectSmartView: (view: string) => void;
   onOpenCreateGroup: () => void;
-  onOpenTeamDirectory: () => void;
-  pendingCeoApprovalsCount: number;
-  attentionCount?: number;
-  approvalsCount?: number;
-  tasksCount?: number;
-  staffCount?: number;
   /** Shown in the mobile drawer: renders a close button */
   onClose?: () => void;
   /** Desktop: icon-only rail */
   collapsed?: boolean;
   /** Desktop: true while the collapsed rail is temporarily expanded on hover */
   peeking?: boolean;
-  onToggleCollapse?: () => void;
-  onOpenProfile?: () => void;
   /** Per-group topic counts for the activity badges */
-  groupStats?: Record<string, { open: number; attention: number }>;
+  groupStats?: Record<string, { open: number; attention: number; priority?: PriorityLevel }>;
 }
 
 const GROUPS_FOLD_KEY = 'bbox-ui:groups-folded';
@@ -87,17 +64,16 @@ function NavItem({
       aria-current={active ? 'page' : undefined}
       aria-label={collapsed ? (hasBadge ? `${label} (${badge})` : label) : undefined}
       title={collapsed ? label : undefined}
-      className={`group relative w-full flex items-center h-9 rounded-lg text-[13.5px] transition-all duration-150 text-left ${
+      className={`group relative w-full flex items-center h-9 rounded-[10px] text-[13px] transition-all duration-150 text-left ${
         collapsed ? 'justify-center px-0' : 'gap-3 px-3'
       } ${
         active
-          ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-          : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
+          ? 'bg-[#F7AD3F] text-midnight font-semibold'
+          : 'text-white/60 hover:bg-white/10 hover:text-white'
       }`}
     >
-      {active && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-gold shadow-[0_0_10px_rgba(229,169,60,0.7)]" />}
       <Icon
-        className={`w-[18px] h-[18px] shrink-0 transition-colors ${active ? 'text-gold' : 'text-white/45 group-hover:text-white/80'}`}
+        className={`w-[18px] h-[18px] shrink-0 transition-colors ${active ? 'text-midnight' : 'text-white/45 group-hover:text-white/80'}`}
         strokeWidth={active ? 2.2 : 1.9}
       />
       {collapsed ? (
@@ -130,7 +106,7 @@ function SectionLabel({ children, action }: { children: React.ReactNode; action?
   }
   return (
     <div className="flex items-center justify-between pl-3 pr-1.5 mb-1.5 h-6">
-      <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-white/35">{children}</span>
+      <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-white/60">{children}</span>
       {action}
     </div>
   );
@@ -144,21 +120,11 @@ export function LeftRail({
   onSelectGroup,
   onSelectSmartView,
   onOpenCreateGroup,
-  onOpenTeamDirectory,
-  pendingCeoApprovalsCount,
-  attentionCount = 0,
-  approvalsCount = 0,
-  tasksCount = 0,
-  staffCount,
   onClose,
   collapsed = false,
   peeking = false,
-  onToggleCollapse,
-  onOpenProfile,
   groupStats = {},
 }: LeftRailProps) {
-  const statusLabel = useSelfStatusLabel();
-  const [signingOut, setSigningOut] = useState(false);
   const [groupsFolded, setGroupsFolded] = useState(false);
   const [groupQuery, setGroupQuery] = useState('');
   useEffect(() => {
@@ -178,97 +144,32 @@ export function LeftRail({
   const visibleGroups = q ? groups.filter((g) => g.name.toLowerCase().includes(q)) : groups;
   const groupsAttention = groups.reduce((n, g) => n + (groupStats[g.id]?.attention || 0), 0);
   const canCreateGroup = currentUser.role === 'CEO' || currentUser.role === 'HOD';
-  const isLeader = currentUser.role === 'CEO' || currentUser.role === 'HOD';
 
   return (
     <CollapsedCtx.Provider value={collapsed}>
       <aside
         className={`${collapsed ? 'w-[72px]' : 'w-[268px]'} relative flex flex-col shrink-0 select-none h-full overflow-hidden transition-[width] duration-200 ease-out text-white
-          bg-gradient-to-b from-[#0A2140] via-midnight to-midnight-950 ${peeking ? 'shadow-[8px_0_40px_-8px_rgba(4,16,31,0.55)]' : ''}`}
+          bg-midnight ${peeking ? 'shadow-[8px_0_40px_-8px_rgba(4,16,31,0.55)]' : ''}`}
       >
-        {/* Ambient gold glow */}
-        <div aria-hidden className="pointer-events-none absolute -top-24 -left-16 w-64 h-64 rounded-full bg-gold/[0.08] blur-3xl" />
-
-        {/* Brand */}
-        <div className={`relative h-16 flex items-center shrink-0 ${collapsed ? 'justify-center' : 'px-4 gap-3'}`}>
-          <button
-            type="button"
-            onClick={collapsed ? onToggleCollapse : undefined}
-            tabIndex={collapsed && onToggleCollapse ? 0 : -1}
-            aria-label={collapsed ? 'Expand sidebar' : undefined}
-            className={`w-9 h-9 rounded-xl bg-white flex items-center justify-center shrink-0 overflow-hidden ring-1 ring-white/20 shadow-[0_4px_14px_-4px_rgba(229,169,60,0.5)] ${
-              collapsed ? 'cursor-pointer hover:scale-105 transition-transform' : 'cursor-default'
-            }`}
-          >
+        {onClose && (
+          <div className="h-16 flex items-center gap-3 px-4 shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/5m-collective-logo.png" alt="5M Collective" className="w-full h-full object-contain p-0.5" />
-          </button>
-          {!collapsed && (
-            <>
-              <div className="flex-1 min-w-0 leading-tight">
-                <p className="font-extrabold text-[15px] tracking-tight">BBOX</p>
-                <p className="text-[11px] text-white/45 truncate">5M Collective</p>
-              </div>
-              {onClose ? (
-                <button
-                  onClick={onClose}
-                  aria-label="Close navigation"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-white/55 hover:bg-white/10 hover:text-white transition"
-                >
-                  <X className="w-[18px] h-[18px]" />
-                </button>
-              ) : (
-                onToggleCollapse && (
-                  <button
-                    onClick={onToggleCollapse}
-                    aria-label={peeking ? 'Expand sidebar' : 'Collapse sidebar'}
-                    aria-expanded={!peeking}
-                    title={`${peeking ? 'Keep sidebar open' : 'Collapse sidebar'} (Ctrl + B)`}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-white/45 hover:bg-white/10 hover:text-white transition"
-                  >
-                    {peeking ? <PanelLeftOpen className="w-[18px] h-[18px]" /> : <PanelLeftClose className="w-[18px] h-[18px]" />}
-                  </button>
-                )
-              )}
-            </>
-          )}
-        </div>
+            <img src="/5m-collective-logo.png" alt="5M Collective" className="w-9 h-9 bg-white rounded-xl p-0.5 object-contain" />
+            <span className="flex-1 font-extrabold text-[17px] tracking-tight">5M BBOX</span>
+            <button onClick={onClose} aria-label="Close navigation" className="w-9 h-9 rounded-xl grid place-items-center text-white/80 hover:bg-white/10">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        )}
 
         <nav
-          className={`relative flex-1 overflow-y-auto overflow-x-hidden pb-4 pt-1 scrollbar-none ${collapsed ? 'px-3 space-y-1' : 'px-3 space-y-6'}`}
-          aria-label="Main"
+          className={`relative flex-1 overflow-y-auto overflow-x-hidden pb-4 pt-2 scrollbar-none ${collapsed ? 'px-3 space-y-1' : 'px-3 space-y-6'}`}
+          aria-label="Groups and topics"
         >
-          {/* Inbox */}
+          {/* Topics */}
           <div className="space-y-0.5">
-            <SectionLabel>Inbox</SectionLabel>
+            <SectionLabel>Topics</SectionLabel>
             <NavItem icon={Inbox} label="All topics" active={activeSmartView === 'all_topics'} onClick={() => onSelectSmartView('all_topics')} />
-            <NavItem
-              icon={AlertCircle}
-              label="Needs attention"
-              active={activeSmartView === 'action_required'}
-              onClick={() => onSelectSmartView('action_required')}
-              badge={attentionCount}
-              badgeTone="gold"
-            />
-            <NavItem
-              icon={ShieldCheck}
-              label="Approvals"
-              active={activeSmartView === 'approval_centre'}
-              onClick={() => onSelectSmartView('approval_centre')}
-              badge={approvalsCount}
-              badgeTone="danger"
-            />
-            <NavItem icon={CheckSquare} label="My tasks" active={activeSmartView === 'my_actions'} onClick={() => onSelectSmartView('my_actions')} badge={tasksCount} />
-            {currentUser.role === 'CEO' && (
-              <NavItem
-                icon={UserCheck}
-                label="Offboarding sign-off"
-                active={activeSmartView === 'ceo_approvals'}
-                onClick={() => onSelectSmartView('ceo_approvals')}
-                badge={pendingCeoApprovalsCount}
-                badgeTone="danger"
-              />
-            )}
           </div>
 
           {/* Groups */}
@@ -296,12 +197,12 @@ export function LeftRail({
                   onClick={toggleGroupsFolded}
                   aria-expanded={!groupsFolded}
                   aria-controls="rail-groups"
-                  className="group/fold flex items-center gap-1 h-6 pl-1.5 pr-2 -ml-0 rounded-md hover:bg-white/[0.05] transition"
+                  className="group/fold flex items-center gap-1 h-6 pl-1.5 pr-2 -ml-0 rounded-md hover:bg-white/10 transition"
                 >
                   <ChevronDown
-                    className={`w-3.5 h-3.5 text-white/35 group-hover/fold:text-white/70 transition-transform duration-200 ${groupsFolded ? '-rotate-90' : ''}`}
+                    className={`w-3.5 h-3.5 text-white/60 group-hover/fold:text-white/70 transition-transform duration-200 ${groupsFolded ? '-rotate-90' : ''}`}
                   />
-                  <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-white/35 group-hover/fold:text-white/70">Groups</span>
+                  <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-white/60 group-hover/fold:text-white/70">Groups</span>
                   <span className="tabular text-[10.5px] font-semibold text-white/30 ml-0.5">{groups.length}</span>
                   {groupsFolded && groupsAttention > 0 && (
                     <span className="ml-1 w-1.5 h-1.5 rounded-full bg-gold shadow-[0_0_6px_rgba(229,169,60,0.8)]" aria-label={`${groupsAttention} need attention`} />
@@ -327,13 +228,13 @@ export function LeftRail({
 
             {!collapsed && !groupsFolded && showGroupFilter && (
               <div className="relative mx-1 mb-1.5">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/35 pointer-events-none" />
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-white/60 pointer-events-none" />
                 <input
                   value={groupQuery}
                   onChange={(e) => setGroupQuery(e.target.value)}
                   placeholder="Find a group"
                   aria-label="Find a group"
-                  className="w-full h-8 pl-8 pr-2 rounded-lg bg-white/[0.06] text-[13px] text-white placeholder:text-white/35 ring-1 ring-white/[0.08] focus:outline-none focus:ring-gold/50 focus:bg-white/[0.09] transition"
+                  className="w-full h-8 pl-8 pr-2 rounded-lg bg-white/[0.06] text-[13px] text-white placeholder:text-white/60 ring-1 ring-white/[0.08] focus:outline-none focus:ring-gold/50 focus:bg-white/[0.09] transition"
                 />
               </div>
             )}
@@ -346,10 +247,12 @@ export function LeftRail({
                 : visibleGroups.map((group) => {
                     const isSelected = selectedGroupId === group.id && !activeSmartView;
                     const name = group.name.replace(/^#/, '');
-                                        const stats = groupStats[group.id];
+                    const stats = groupStats[group.id];
+                    const priority = stats?.priority === 'urgent' ? 'Urgent' : stats?.priority === 'high' ? 'High' : null;
                     const attention = stats?.attention || 0;
                     const tip = [
                       name,
+                      priority && `${priority} priority`,
                       group.description,
                       [group.member_count ? `${group.member_count} members` : null, group.is_private ? 'Private' : 'Open to everyone']
                         .filter(Boolean)
@@ -359,7 +262,7 @@ export function LeftRail({
                       .join('\n');
                     const toneIndex = bboxStore.getGroupIndex(group.id);
                     const tile = (size: 'xs' | 'sm') => (
-                      <GroupAvatar group={group} toneIndex={toneIndex} size={size} variant="dark" selected={isSelected} />
+                      <GroupAvatar group={group} toneIndex={toneIndex} size={size} variant={isSelected ? 'light' : 'dark'} />
                     );
 
                     if (collapsed) {
@@ -368,9 +271,9 @@ export function LeftRail({
                           key={group.id}
                           onClick={() => onSelectGroup(group.id)}
                           aria-current={isSelected ? 'page' : undefined}
-                          aria-label={`${name} group${attention ? `, ${attention} need attention` : ''}`}
+                          aria-label={`${name} group${priority ? ', ' + priority + ' priority' : ''}${attention ? `, ${attention} need attention` : ''}`}
                           title={tip}
-                          className="relative w-full h-10 rounded-lg flex items-center justify-center transition hover:bg-white/[0.05]"
+                          className="relative w-full h-10 rounded-[10px] flex items-center justify-center transition hover:bg-white/10 aria-[current=page]:bg-[#F7AD3F]"
                         >
                           {tile('sm')}
                           {attention > 0 && (
@@ -385,26 +288,28 @@ export function LeftRail({
                         onClick={() => onSelectGroup(group.id)}
                         aria-current={isSelected ? 'page' : undefined}
                         title={tip}
-                        className={`group relative w-full flex items-center gap-2.5 pl-2 pr-2.5 h-10 rounded-lg text-[13.5px] transition-all duration-150 text-left ${
+                        className={`group relative w-full flex items-center gap-2.5 pl-2 pr-2.5 h-10 rounded-[10px] text-[13px] transition-all duration-150 text-left ${
                           isSelected
-                            ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
-                            : 'text-white/65 hover:bg-white/[0.05] hover:text-white'
+                            ? 'bg-[#F7AD3F] text-midnight font-semibold'
+                            : 'text-white/80 hover:bg-white/10 hover:text-white'
                         }`}
                       >
-                        {isSelected && (
-                          <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-r-full bg-gold shadow-[0_0_10px_rgba(229,169,60,0.7)]" />
-                        )}
                         {tile('xs')}
                         <span className="flex-1 min-w-0 truncate">{name}</span>
+                        {priority && (
+                          <span className={`text-[10px] font-semibold rounded-md px-1.5 py-0.5 ${
+                            priority === 'Urgent' ? 'bg-danger-50 text-danger' : 'bg-gold-50 text-gold-text'
+                          }`}>{priority}</span>
+                        )}
                         {attention > 0 ? (
                           <span
-                            className="tabular min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold leading-5 text-center bg-gold text-midnight"
+                            className="tabular min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold leading-5 text-center bg-gold text-midnight group-aria-[current=page]:bg-midnight group-aria-[current=page]:text-white"
                             aria-label={`${attention} need attention`}
                           >
                             {attention}
                           </span>
                         ) : stats && stats.open > 0 ? (
-                          <span className="tabular text-[11px] text-white/30 group-hover:text-white/50" aria-label={`${stats.open} open topics`}>
+                          <span className="tabular text-[11px] text-white/55 group-hover:text-white/80 group-aria-[current=page]:text-midnight" aria-label={`${stats.open} open topics`}>
                             {stats.open}
                           </span>
                         ) : null}
@@ -413,82 +318,7 @@ export function LeftRail({
                   })}
             </div>
           </div>
-
-          {/* Workspace */}
-          <div className="space-y-0.5">
-            <SectionLabel>Workspace</SectionLabel>
-            <NavItem
-              icon={FolderOpen}
-              label="Files"
-              active={activeSmartView === 'file_library' || activeSmartView === 'shared_files'}
-              onClick={() => onSelectSmartView('file_library')}
-            />
-            <NavItem icon={Users} label="Team directory" onClick={onOpenTeamDirectory} badge={staffCount} />
-            {isLeader && (
-              <NavItem icon={History} label="Activity log" active={activeSmartView === 'audit_logs'} onClick={() => onSelectSmartView('audit_logs')} />
-            )}
-            <NavItem icon={Settings} label="Settings" active={activeSmartView === 'org_settings'} onClick={() => onSelectSmartView('org_settings')} />
-          </div>
         </nav>
-
-        {/* Profile card: opens "Set your status" */}
-        <div
-          className={`relative shrink-0 border-t border-white/[0.07] ${
-            collapsed ? 'p-3 flex flex-col items-center gap-1.5' : 'p-3 flex items-center gap-1'
-          }`}
-        >
-          <button
-            onClick={onOpenProfile}
-            title={collapsed ? `${currentUser.full_name} · ${statusLabel?.label ?? ''}` : 'Set your status'}
-            aria-label={`${currentUser.full_name}, ${statusLabel ? `${statusLabel.label}, ${statusLabel.detail}` : ''}. Set status`}
-            className={`flex items-center rounded-xl transition hover:bg-white/[0.06] ${collapsed ? 'p-1' : 'min-w-0 flex-1 gap-3 p-2 text-left'}`}
-          >
-            <Avatar
-              name={currentUser.full_name}
-              src={currentUser.avatar_url}
-              size="sm"
-              className="ring-2 ring-white/10"
-              presenceId={currentUser.id}
-              dotRing="ring-midnight-950"
-            />
-            {!collapsed && (
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-semibold text-white truncate">{currentUser.full_name}</span>
-                <span className="block text-[11px] text-white/45 truncate">
-                  {statusLabel ? (
-                    <>
-                      {statusLabel.label}
-                      {statusLabel.detail !== 'automatic' && <> · {statusLabel.detail}</>}
-                    </>
-                  ) : (
-                    currentUser.designation || currentUser.role
-                  )}
-                </span>
-              </span>
-            )}
-            {!collapsed && (
-              <span className="text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded-md bg-gold/15 text-gold ring-1 ring-gold/25">
-                {currentUser.role}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => {
-              setSigningOut(true);
-              signOut();
-            }}
-            disabled={signingOut}
-            title="Sign out"
-            aria-label="Sign out"
-            className="shrink-0 w-9 h-9 rounded-xl flex items-center justify-center text-white/45 hover:text-white hover:bg-white/[0.08] transition disabled:opacity-40"
-          >
-            {signingOut ? (
-              <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-            ) : (
-              <LogOut className="w-[18px] h-[18px]" />
-            )}
-          </button>
-        </div>
       </aside>
     </CollapsedCtx.Provider>
   );

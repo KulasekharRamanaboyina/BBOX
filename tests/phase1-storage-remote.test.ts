@@ -6,7 +6,7 @@ import { GoogleDriveStorageProvider } from '../lib/storage/google-drive-provider
 import { bboxStore } from '../lib/store';
 import { formatUtcToLocal, getDeliveryIndicator } from '../lib/timezone';
 
-describe('BBOX 2.0 — Phase 1 Storage & Remote Team Architecture Verification', () => {
+describe('5M BBOX 2.0 — Phase 1 Storage & Remote Team Architecture Verification', () => {
   beforeEach(() => {
     bboxStore.resetToSeed();
   });
@@ -16,7 +16,7 @@ describe('BBOX 2.0 — Phase 1 Storage & Remote Team Architecture Verification',
   // ------------------------------------------------------------------
   it('uploads binary attachments to Google Drive primary and replicates to secondary backup with SHA-256', async () => {
     const ceo = bboxStore.switchRole('CEO');
-    const testBuffer = Buffer.from('BBOX Enterprise Capex Model Spreadsheet Data for GPU Clusters');
+    const testBuffer = Buffer.from('5M BBOX Enterprise Capex Model Spreadsheet Data for GPU Clusters');
     const expectedSha256 = crypto.createHash('sha256').update(testBuffer).digest('hex');
 
     const uploadMeta = await bboxStorageManager.uploadAttachment(

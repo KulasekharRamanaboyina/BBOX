@@ -473,7 +473,7 @@ function SelectPill({
   options: { value: string; label: string }[];
 }) {
   return (
-    <label className="relative inline-flex items-center h-8 rounded-lg bg-white ring-1 ring-line hover:ring-line-strong transition">
+    <label className="relative inline-flex items-center h-8 rounded-lg bg-white ring-1 ring-line hover:ring-line-strong focus-within:ring-2 focus-within:ring-gold transition">
       <span className="pl-3 text-ink-3">{label}:</span>
       <select
         value={value}

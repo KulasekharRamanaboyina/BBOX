@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { compareTopics, groupNavigation, needsAttention } from '@/lib/topic-priority';
 import { bboxStore } from '@/lib/store';
 import { createClient } from '@/lib/supabase/client';
 import { BBoxRepository } from '@/lib/data/bbox-repository';
@@ -11,6 +12,7 @@ import { signOut } from '@/components/Header';
 import { useTopicRealtime } from '@/lib/realtime/useTopicRealtime';
 import { Header } from '@/components/Header';
 import { LeftRail } from '@/components/LeftRail';
+import { TopicsColumn } from '@/components/TopicsColumn';
 import { MiddleInbox } from '@/components/MiddleInbox';
 import { RightDiscussion } from '@/components/RightDiscussion';
 import { CreateGroupModal } from '@/components/Modals/CreateGroupModal';
@@ -46,6 +48,8 @@ import { CheckCircle2, X } from 'lucide-react';
 
 // Not prefixed "bbox_" so the preference survives sign-out (which clears bbox_* keys)
 const SIDEBAR_PREF_KEY = 'bbox-ui:sidebar';
+
+const readGroupTopics = (id: string) => bboxStore.getTopicsForGroup(id);
 
 const SMART_VIEW_HEADINGS: Record<string, string> = {
   all_topics: 'All topics',
@@ -174,7 +178,7 @@ export default function WorkspacePage() {
       setNotifications(bboxStore.getNotifications());
 
       if (userGroups.length > 0) {
-        const activeGroup = userGroups.find((g) => g.id === selectionRef.current.group) || userGroups[0];
+        const activeGroup = userGroups.find((g) => g.id === selectionRef.current.group) || groupNavigation(userGroups, readGroupTopics).groups[0];
         setSelectedGroupId(activeGroup.id);
         loadTopicsForGroup(activeGroup.id);
       } else {
@@ -190,7 +194,7 @@ export default function WorkspacePage() {
 
   const loadTopicsForGroup = (groupId: string) => {
     try {
-      const groupTopics = bboxStore.getTopicsForGroup(groupId);
+      const groupTopics = [...readGroupTopics(groupId)].sort(compareTopics);
       setTopics(groupTopics);
 
       if (groupTopics.length > 0) {
@@ -339,12 +343,12 @@ export default function WorkspacePage() {
         out.push(...(filter ? list.filter(filter) : list));
       } catch {}
     });
-    return out;
+    return out.sort(compareTopics);
   };
 
-  const needsAttention = (t: Topic) => t.status === 'pending_approval' || t.priority === 'urgent';
-
   const handleSelectSmartView = (view: string) => {
+    setSidebarPeek(false);
+    setIsWorkspacesDrawerOpen(false);
     setActiveSmartView(view);
     setMobileTab('middle');
 
@@ -527,39 +531,19 @@ export default function WorkspacePage() {
   const selectedTopic = topics.find((t) => t.id === selectedTopicId) || null;
   const pendingCeoRequests = lifecycleRequests.filter((r) => r.status === 'pending_ceo_approval');
 
-  // Sidebar badge counts (derived from real data)
-  const attentionCount = useMemo(
-    () => collectTopics(needsAttention).length,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [groups, topics]
-  );
+  // Navigation badge counts (derived from real data)
+  const navigation = useMemo(() => groupNavigation(groups, readGroupTopics, topics), [groups, topics]);
+  const orderedTopics = useMemo(() => [...topics].sort(compareTopics), [topics]);
+  const attentionCount = Object.values(navigation.stats).reduce((sum, group) => sum + group.attention, 0);
   const approvalsCount = approvals.filter((a) => a.status === 'pending').length;
   const tasksCount = tasks.filter((t) => t.assignee_id === currentUser.id && t.status !== 'completed').length;
 
-  const groupStats = useMemo(() => {
-    const out: Record<string, { open: number; attention: number }> = {};
-    groups.forEach((g) => {
-      try {
-        const list = bboxStore.getTopicsForGroup(g.id).filter((t) => t.status !== 'resolved' && t.status !== 'closed');
-        out[g.id] = { open: list.length, attention: list.filter(needsAttention).length };
-      } catch {}
-    });
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groups, topics]);
-
   const railProps = {
-    groupStats,
-    groups,
-    allOrgGroups: groups,
+    groupStats: navigation.stats,
+    groups: navigation.groups,
     selectedGroupId,
     activeSmartView,
     currentUser,
-    pendingCeoApprovalsCount: pendingCeoRequests.length,
-    attentionCount,
-    approvalsCount,
-    tasksCount,
-    staffCount: profiles.length,
   };
 
   const renderSmartView = () => {
@@ -664,65 +648,62 @@ export default function WorkspacePage() {
 
   return (
     <PresenceProvider currentUser={currentUser} profiles={profiles}>
-    <div className="h-[100dvh] w-screen bg-canvas text-ink flex font-sans overflow-hidden">
-      {/* Persistent, collapsible sidebar on large screens.
-          The outer box reserves the rail's width; while peeking, the expanded
-          rail overlays the content instead of pushing it. */}
-      <div
-        className={`hidden lg:block relative shrink-0 transition-[width] duration-200 ease-out ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-[268px]'
-        }`}
-        onMouseEnter={startPeek}
-        onMouseLeave={endPeek}
-        onFocusCapture={startPeek}
-        onBlurCapture={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) endPeek();
-        }}
-      >
-        <div className="absolute inset-y-0 left-0 z-40 flex">
-          <LeftRail
-            {...railProps}
-            collapsed={sidebarCollapsed && !sidebarPeek}
-            peeking={sidebarCollapsed && sidebarPeek}
-            onToggleCollapse={toggleSidebar}
-            onSelectGroup={(id) => {
-              handleSelectGroup(id);
-              setSidebarPeek(false);
-            }}
-            onSelectSmartView={(view) => {
-              handleSelectSmartView(view);
-              setSidebarPeek(false);
-            }}
-            onOpenCreateGroup={() => setIsCreateGroupOpen(true)}
-            onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
-            onOpenProfile={() => setIsStatusOpen(true)}
-          />
+    <div className="h-[100dvh] w-screen bg-midnight text-ink flex flex-col font-sans overflow-hidden">
+      <Header
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={toggleSidebar}
+        onOpenWorkspaces={() => setIsWorkspacesDrawerOpen(true)}
+        currentUser={currentUser}
+        profiles={profiles}
+        onRoleSwitch={handleRoleSwitch}
+        activeSmartView={activeSmartView}
+        onSelectSmartView={handleSelectSmartView}
+        attentionCount={attentionCount}
+        approvalsCount={approvalsCount}
+        tasksCount={tasksCount}
+        pendingCeoApprovalsCount={pendingCeoRequests.length}
+        unreadNotificationsCount={notifications.filter((n) => !n.read).length}
+        onOpenNotifications={() => setIsNotificationPanelOpen(!isNotificationPanelOpen)}
+        onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
+        onOpenEditProfile={() => setIsEditProfileOpen(true)}
+        onOpenStatus={() => setIsStatusOpen(true)}
+        onSearchClick={() => setIsUniversalSearchOpen(true)}
+      />
+      <div className="flex flex-1 min-h-0">
+        {/* Persistent, collapsible sidebar on large screens.
+            The outer box reserves the rail's width; while peeking, the expanded
+            rail overlays the content instead of pushing it. */}
+        <div
+          className={`hidden lg:block relative shrink-0 transition-[width] duration-200 ease-out ${
+            sidebarCollapsed ? 'w-[72px]' : 'w-[268px]'
+          }`}
+          onMouseEnter={startPeek}
+          onMouseLeave={endPeek}
+          onFocusCapture={startPeek}
+          onBlurCapture={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) endPeek();
+          }}
+        >
+          <div className="absolute inset-y-0 left-0 z-[25] flex">
+            <LeftRail
+              {...railProps}
+              collapsed={sidebarCollapsed && !sidebarPeek}
+              peeking={sidebarCollapsed && sidebarPeek}
+              onSelectGroup={(id) => {
+                handleSelectGroup(id);
+                setSidebarPeek(false);
+              }}
+              onSelectSmartView={handleSelectSmartView}
+              onOpenCreateGroup={() => setIsCreateGroupOpen(true)}
+            />
+          </div>
         </div>
-      </div>
-
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        <Header
-          onOpenWorkspaces={() => setIsWorkspacesDrawerOpen(true)}
-          currentUser={currentUser}
-          profiles={profiles}
-          onRoleSwitch={handleRoleSwitch}
-          pendingCeoApprovalsCount={pendingCeoRequests.length}
-          unreadNotificationsCount={notifications.filter((n) => !n.read).length}
-          onOpenNotifications={() => setIsNotificationPanelOpen(!isNotificationPanelOpen)}
-          onOpenTeamDirectory={() => setIsTeamDirectoryOpen(true)}
-          onOpenEditProfile={() => setIsEditProfileOpen(true)}
-          onOpenStatus={() => setIsStatusOpen(true)}
-          onSearchClick={() => setIsUniversalSearchOpen(true)}
-        />
-
-        <div className="flex-1 flex overflow-hidden">
+        <div className="flex-1 min-w-0 flex overflow-hidden bg-canvas lg:rounded-tl-2xl">
           {smartPanel ?? (
             <>
-              <div
-                className={`${mobileTab === 'middle' ? 'flex' : 'hidden'} md:flex w-full md:w-[340px] xl:w-[380px] shrink-0`}
-              >
+              <TopicsColumn visible={mobileTab === 'middle'}>
                 <MiddleInbox
-                  topics={topics}
+                  topics={orderedTopics}
                   selectedTopicId={selectedTopicId}
                   selectedGroup={activeSmartView ? null : selectedGroup}
                   heading={activeSmartView ? SMART_VIEW_HEADINGS[activeSmartView] : undefined}
@@ -731,7 +712,7 @@ export default function WorkspacePage() {
                   onOpenCreateTopic={() => setIsCreateTopicOpen(true)}
                   onOpenGroupInfo={(tab) => setGroupInfoTab(tab)}
                 />
-              </div>
+              </TopicsColumn>
 
               <div className={`${mobileTab === 'right' ? 'flex' : 'hidden'} md:flex flex-1 min-w-0`}>
                 <RightDiscussion
@@ -739,7 +720,7 @@ export default function WorkspacePage() {
                   messages={messages}
                   currentUser={currentUser}
                   onSendMessage={handleSendMessage}
-                onSendFiles={handleSendFiles}
+                  onSendFiles={handleSendFiles}
                   onMessageDeleted={(updated) => {
                     setMessages((prev) => prev.map((m) => (m.id === updated.id ? updated : m)));
                   }}
@@ -773,20 +754,9 @@ export default function WorkspacePage() {
                 handleSelectGroup(groupId);
                 setIsWorkspacesDrawerOpen(false);
               }}
-              onSelectSmartView={(view) => {
-                handleSelectSmartView(view);
-                setIsWorkspacesDrawerOpen(false);
-              }}
+              onSelectSmartView={handleSelectSmartView}
               onOpenCreateGroup={() => {
                 setIsCreateGroupOpen(true);
-                setIsWorkspacesDrawerOpen(false);
-              }}
-              onOpenTeamDirectory={() => {
-                setIsTeamDirectoryOpen(true);
-                setIsWorkspacesDrawerOpen(false);
-              }}
-              onOpenProfile={() => {
-                setIsStatusOpen(true);
                 setIsWorkspacesDrawerOpen(false);
               }}
             />

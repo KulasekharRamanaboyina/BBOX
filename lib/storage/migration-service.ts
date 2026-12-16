@@ -9,7 +9,7 @@ import {
 } from '../../types/storage';
 
 /**
- * BBOX File Migration Service
+ * 5M BBOX File Migration Service
  * Allows safe, non-destructive migration of attachments from Google Drive
  * to future storage destinations (e.g. Supabase Storage / S3 / R2).
  * Verifies SHA-256 file checksums, preserves attachment UUIDs, and updates metadata mappings.

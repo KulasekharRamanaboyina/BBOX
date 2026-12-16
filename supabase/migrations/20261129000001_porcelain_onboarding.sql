@@ -1,5 +1,5 @@
 -- ====================================================================
--- BBOX — One-Time HOD Approval & Department Join Requests
+-- 5M BBOX — One-Time HOD Approval & Department Join Requests
 -- Safe additive migration with strict RLS.
 -- Pending applicants cannot read company data.
 -- ====================================================================

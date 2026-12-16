@@ -18,7 +18,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: '5MC BBOX — 5M Collective',
+  applicationName: '5M BBOX',
+  title: '5M BBOX',
   description: '5M Collective — Official Team Communication, Decisions & Document Management',
   manifest: '/manifest.json',
   icons: {
@@ -28,7 +29,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',
-    title: '5MC BBOX',
+    title: '5M BBOX',
   },
 };
 
@@ -43,7 +44,7 @@ export default function RootLayout({
         <link rel="manifest" href="/manifest.json" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="5MC BBOX" />
+        <meta name="apple-mobile-web-app-title" content="5M BBOX" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
       </head>
       <body className="bg-canvas text-ink min-h-screen font-sans">

@@ -1,5 +1,5 @@
 -- ====================================================================
--- 5MC BBOX — Business Box Seed Data
+-- 5M BBOX — Business Box Seed Data
 -- Company: 5M Collective (Hyderabad HQ)
 -- Realistic Enterprise Persona Across 4 Roles:
 -- CEO: Rajesh Singhania

@@ -1,4 +1,4 @@
-// BBOX Safe Web Push Service Worker (v3)
+// 5M BBOX Safe Web Push Service Worker (v3)
 // Does NOT cache /_next/static/*, auth tokens, messages, or attachments.
 
 self.addEventListener('install', () => {
@@ -16,8 +16,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('push', (event) => {
   const data = event.data ? event.data.json() : {};
-  const title = data.title || 'BBOX';
-  const body = data.body || 'You have a new BBOX message.';
+  const title = data.title || '5M BBOX';
+  const body = data.body || 'You have a new 5M BBOX message.';
   const url = data.url || '/';
 
   event.waitUntil(

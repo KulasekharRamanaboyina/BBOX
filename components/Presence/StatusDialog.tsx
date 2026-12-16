@@ -12,7 +12,7 @@ const CHOICES: { id: Choice; label: string; hint: string; dot: string }[] = [
   {
     id: 'auto',
     label: 'Automatic',
-    hint: `Available while you're active, Away after ${Math.round(IDLE_AFTER_MS / 60000)} minutes idle or when you close BBOX`,
+    hint: `Available while you're active, Away after ${Math.round(IDLE_AFTER_MS / 60000)} minutes idle or when you close 5M BBOX`,
     dot: 'bg-gradient-to-br from-[#30A46C] to-[#8B93A1]',
   },
   { id: 'in_meeting', label: AVAILABILITY.in_meeting.label, hint: 'Let people know replies may be slow', dot: AVAILABILITY.in_meeting.dot },

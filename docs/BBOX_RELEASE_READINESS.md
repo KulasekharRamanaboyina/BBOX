@@ -1,4 +1,4 @@
-# BBOX Release Readiness
+# 5M BBOX Release Readiness
 
 - **Overall Status**: **NOT READY FOR PRODUCTION**
 - **Passed**: TypeScript, ESLint, 29/29 unit tests, Playwright two-user login/logout & desktop/mobile responsive E2E.

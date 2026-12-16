@@ -159,9 +159,10 @@ export function CreateTopicModal({
                 Department <span className="text-[#B91C1C]">*</span>
               </label>
               <select
+                aria-label="Department"
                 value={groupId}
                 onChange={(e) => setGroupId(e.target.value)}
-                className="w-full bg-[#FFFFFF] border border-[#C4C6CF] rounded-lg px-3 py-2 text-xs text-[#0B1C30] focus:outline-none focus:border-[#022448] transition"
+                className="w-full h-10 bg-white border border-line rounded-xl px-3 text-[13px]"
               >
                 <option value="">Select department...</option>
                 {groups.map((g) => (
@@ -239,9 +240,10 @@ export function CreateTopicModal({
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-[#43474E]">Type</label>
                 <select
+                  aria-label="Type"
                   value={actionType}
                   onChange={(e) => setActionType(e.target.value as 'action' | 'decision')}
-                  className="w-full bg-[#FFFFFF] border border-[#C4C6CF] rounded-md px-2 py-1.5 text-xs text-[#0B1C30]"
+                  className="w-full h-10 bg-white border border-line rounded-xl px-3 text-[13px]"
                 >
                   <option value="action">Action</option>
                   <option value="decision">Decision</option>

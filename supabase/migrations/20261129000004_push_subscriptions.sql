@@ -1,5 +1,5 @@
 -- ====================================================================
--- BBOX — Web Push Subscriptions & Notification Preferences
+-- 5M BBOX — Web Push Subscriptions & Notification Preferences
 -- Strict RLS: users manage only their own subscriptions & preferences.
 -- ====================================================================
 

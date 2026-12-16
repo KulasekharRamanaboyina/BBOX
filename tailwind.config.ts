@@ -1,7 +1,7 @@
 import type { Config } from "tailwindcss";
 
 /**
- * 5MC BBOX design tokens.
+ * 5M BBOX design tokens.
  * Midnight navy carries structure and primary actions; warm amber gold is the
  * 5M Collective accent (used sparingly: highlights, "needs attention").
  */

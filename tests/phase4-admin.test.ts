@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { bboxStore } from '../lib/store';
 
-describe('BBOX 2.0 — Phase 4 Executive & Administration Verification', () => {
+describe('5M BBOX 2.0 — Phase 4 Executive & Administration Verification', () => {
   beforeEach(() => {
     bboxStore.resetToSeed();
   });

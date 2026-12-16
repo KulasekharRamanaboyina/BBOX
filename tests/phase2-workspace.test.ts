@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { bboxStore } from '../lib/store';
 import { CreateTopicSchema, SendMessageSchema } from '../lib/validations';
 
-describe('BBOX 2.0 — Phase 2 Core Workspace Verification', () => {
+describe('5M BBOX 2.0 — Phase 2 Core Workspace Verification', () => {
   beforeEach(() => {
     bboxStore.resetToSeed();
   });

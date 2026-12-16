@@ -1,5 +1,5 @@
 -- ====================================================================
--- BBOX 2.0 (Business Box) — Storage Buckets & Policies
+-- 5M BBOX 2.0 (Business Box) — Storage Buckets & Policies
 -- Buckets: documents, chat-attachments, voice-notes
 -- Private buckets with strict authenticated & membership-scoped access
 -- ====================================================================

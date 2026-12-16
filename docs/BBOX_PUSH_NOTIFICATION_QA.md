@@ -1,4 +1,4 @@
-# BBOX Push Notification & Vibration QA
+# 5M BBOX Push Notification & Vibration QA
 
 - **Database Migration**: `supabase/migrations/20261129000004_push_subscriptions.sql` (`push_subscriptions`, `notification_preferences` with RLS `user_id = auth.uid()`).
 - **Service Worker**: `public/sw.js` handles `push` and `notificationclick` without caching `/_next/static/*` or confidential messages.

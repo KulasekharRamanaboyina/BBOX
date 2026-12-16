@@ -78,7 +78,7 @@ export default function SetPasswordPage() {
 
         {stage === 'form' && (
           <>
-            <h1 className="text-[26px] font-extrabold text-ink tracking-tight">{invited ? 'Welcome to BBOX' : 'Set a new password'}</h1>
+            <h1 className="text-[26px] font-extrabold text-ink tracking-tight">{invited ? 'Welcome to 5M BBOX' : 'Set a new password'}</h1>
             <p className="text-sm text-ink-2 mt-1.5 mb-6">
               {invited ? 'Choose a password for ' : 'For '}
               <span className="font-semibold text-ink">{email}</span>
@@ -123,7 +123,7 @@ export default function SetPasswordPage() {
                 </div>
               ))}
               <button type="submit" disabled={saving} className="btn-primary w-full h-12 px-4 text-[15px]">
-                {saving ? 'Saving…' : invited ? 'Save and open BBOX' : 'Save password'}
+                {saving ? 'Saving…' : invited ? 'Save and open 5M BBOX' : 'Save password'}
               </button>
               {invited && (
                 <a href="/" className="block text-center text-sm font-semibold text-ink-2 hover:text-ink">

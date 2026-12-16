@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { BBoxDataStore } from '../lib/store';
 
-describe('5MC BBOX — Profile Picture Upload & Member Invitation Verification', () => {
+describe('5M BBOX — Profile Picture Upload & Member Invitation Verification', () => {
   let store: BBoxDataStore;
 
   beforeEach(() => {

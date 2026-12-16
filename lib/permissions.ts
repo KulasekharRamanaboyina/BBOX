@@ -1,7 +1,7 @@
 import { OrgRole, PermissionCheckResult } from '@/types';
 
 /**
- * BBOX 2.0 Enterprise Governance Engine
+ * 5M BBOX 2.0 Enterprise Governance Engine
  * Implements strict multi-tier permissions matching PostgreSQL RLS specifications
  */
 

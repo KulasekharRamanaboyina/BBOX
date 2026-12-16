@@ -345,7 +345,7 @@ function PendingCard({
                   </p>
                   <p className="text-[13px] text-ink-2 mt-0.5">
                     {mode === 'confirm-approve'
-                      ? `${first} will be signed out and lose access to BBOX.${openTasks.length ? ` Remember to reassign their ${openTasks.length} open task${openTasks.length === 1 ? '' : 's'}.` : ''}`
+                      ? `${first} will be signed out and lose access to 5M BBOX.${openTasks.length ? ` Remember to reassign their ${openTasks.length} open task${openTasks.length === 1 ? '' : 's'}.` : ''}`
                       : `${first} keeps their access. ${req.requester?.full_name?.split(' ')[0] || 'The requester'} will see your reason.`}
                   </p>
                 </div>

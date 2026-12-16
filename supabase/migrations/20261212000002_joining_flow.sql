@@ -22,7 +22,7 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 -- Invitations are stored before the person has a login.
 ALTER TABLE department_join_requests ALTER COLUMN user_id DROP NOT NULL;
 
--- Approvals from before this flow existed were never reviewed in BBOX:
+-- Approvals from before this flow existed were never reviewed in 5M BBOX:
 -- send them back to the queue so leadership decides on them here.
 UPDATE department_join_requests
 SET status = 'pending', reviewed_by = NULL, reviewed_at = NULL
@@ -30,7 +30,7 @@ WHERE organisation_id IS NULL AND status = 'approved';
 
 -- 2. Helpers ---------------------------------------------------------
 
--- BBOX runs one organisation per project; requests go to it.
+-- 5M BBOX runs one organisation per project; requests go to it.
 CREATE OR REPLACE FUNCTION bbox_home_org()
 RETURNS UUID LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT id FROM organisations ORDER BY created_at LIMIT 1;

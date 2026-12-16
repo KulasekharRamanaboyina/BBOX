@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { bboxStore } from '../lib/store';
 
-describe('BBOX 2.0 — Phase 5 Primary Acceptance & RLS Penetration Testing', () => {
+describe('5M BBOX 2.0 — Phase 5 Primary Acceptance & RLS Penetration Testing', () => {
   beforeEach(() => {
     bboxStore.resetToSeed();
   });
@@ -180,7 +180,7 @@ describe('BBOX 2.0 — Phase 5 Primary Acceptance & RLS Penetration Testing', ()
     }).toThrow(/Only CEO and HODs have channel provisioning privileges/);
   });
 
-  it('strictly enforces verified CEO approval for employee removal (BBOX 2.0 Rule #8)', () => {
+  it('strictly enforces verified CEO approval for employee removal (5M BBOX 2.0 Rule #8)', () => {
     // HR initiates removal
     bboxStore.switchRole('HR');
     const req = bboxStore.initiateEmployeeRemoval(

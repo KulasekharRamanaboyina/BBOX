@@ -1,7 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 
 /**
- * Core BBOX PostgreSQL Repository
+ * Core 5M BBOX PostgreSQL Repository
  * All queries rely on Supabase Auth + PostgreSQL RLS for authorization.
  */
 export class BBoxRepository {

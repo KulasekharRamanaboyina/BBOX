@@ -487,7 +487,7 @@ export function AuditLogsHub({ currentUser, onOpenTopic, onOpenGroup }: AuditLog
           <div className="p-6">
             <h2 className="text-lg font-extrabold tracking-tight text-ink">The activity log is for leadership</h2>
             <p className="mt-2 text-[13.5px] text-ink-3 leading-relaxed">
-              The CEO and heads of department can see who did what across BBOX. If you need a record of something, ask one of them.
+              The CEO and heads of department can see who did what across 5M BBOX. If you need a record of something, ask one of them.
             </p>
           </div>
         </div>
@@ -607,7 +607,7 @@ export function AuditLogsHub({ currentUser, onOpenTopic, onOpenGroup }: AuditLog
               {
                 label: 'Recorded events',
                 value: events.length,
-                hint: filtersOn ? 'Show everything' : 'Since BBOX started',
+                hint: filtersOn ? 'Show everything' : 'Since 5M BBOX started',
                 Icon: History,
                 dark: true,
                 active: false,
@@ -889,7 +889,7 @@ export function AuditLogsHub({ currentUser, onOpenTopic, onOpenGroup }: AuditLog
 
           <p className="mt-8 flex items-center justify-center gap-1.5 text-[12px] text-ink-3 text-center">
             <Lock className="w-3.5 h-3.5 shrink-0" />
-            Stored in an append-only table: nobody using BBOX can edit or delete an entry.
+            Stored in an append-only table: nobody using 5M BBOX can edit or delete an entry.
           </p>
         </div>
       </div>

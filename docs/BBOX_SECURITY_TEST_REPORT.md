@@ -1,4 +1,4 @@
-# BBOX Security Test Report
+# 5M BBOX Security Test Report
 
 ## Verified Security Controls
 1. **TypeScript Type Safety**: `npx tsc --noEmit` — **PASS** (0 errors).

@@ -56,7 +56,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ outcome: 'joined', emailSent: false }, { status: 201 });
   }
 
-  // New to BBOX: send the invitation email (needs the service key on the server).
+  // New to 5M BBOX: send the invitation email (needs the service key on the server).
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl || !serviceKey) {

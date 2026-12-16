@@ -14,7 +14,7 @@ import { BBOX_GOVERNANCE } from '../permissions';
 import { bboxStore } from '../store';
 
 /**
- * BBOX Unified Storage Architecture Manager
+ * 5M BBOX Unified Storage Architecture Manager
  * Enforces server-side authorization, Google Drive primary + backup redundancy,
  * protected streaming, and provider-agnostic migration mappings.
  */
@@ -42,7 +42,7 @@ export class StorageManager {
         departmentId: 'd3333333-3333-3333-3333-333333333333', // Finance
         providerFileId: 'gdrive_bkc_capex_model_xlsx_primary',
         backupFileId: 'gdrive_bak_bkc_capex_model_xlsx_sec',
-        content: 'BBOX Official BKC Server Farm Capex Financial Model Spreadsheet Buffer Content',
+        content: '5M BBOX Official BKC Server Farm Capex Financial Model Spreadsheet Buffer Content',
       },
       {
         id: 'att2',
@@ -53,7 +53,7 @@ export class StorageManager {
         departmentId: 'd5555555-5555-5555-5555-555555555555', // VFX
         providerFileId: 'gdrive_vfx_shot42_voice_primary',
         backupFileId: 'gdrive_bak_vfx_shot42_voice_sec',
-        content: 'BBOX Official Voice Note Audio Stream Buffer 48s Geometry Cache',
+        content: '5M BBOX Official Voice Note Audio Stream Buffer 48s Geometry Cache',
       },
       {
         id: 'att3',
@@ -64,7 +64,7 @@ export class StorageManager {
         departmentId: 'd5555555-5555-5555-5555-555555555555',
         providerFileId: 'gdrive_shot42_preview_png_primary',
         backupFileId: 'gdrive_bak_shot42_preview_png_sec',
-        content: 'BBOX Official 4K Preview PNG Frame Buffer Diwali Fireworks',
+        content: '5M BBOX Official 4K Preview PNG Frame Buffer Diwali Fireworks',
       },
     ];
 
@@ -148,7 +148,7 @@ export class StorageManager {
       }
     }
 
-    // 4. Generate provider-independent BBOX attachment UUID
+    // 4. Generate provider-independent 5M BBOX attachment UUID
     const attachmentId = `att_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
 
     const metadata: StorageFileMetadata = {

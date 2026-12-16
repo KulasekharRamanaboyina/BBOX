@@ -1,4 +1,4 @@
-# BBOX Open Issues & Blockers
+# 5M BBOX Open Issues & Blockers
 
 1. **Live Supabase Auth & Multi-User E2E (BLOCKED)**:
    - `NEXT_PUBLIC_BYPASS_AUTH=true` is currently enabled in `.env.local` for local preview.

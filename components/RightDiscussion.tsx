@@ -24,7 +24,7 @@ import { VoiceRecorder } from './VoiceRecorder';
 import { TopicSummaryPanel } from './Workflows/TopicSummaryPanel';
 import { DeleteMessageAuditModal } from './Modals/DeleteMessageAuditModal';
 import { ImageLightboxModal } from './Modals/ImageLightboxModal';
-import { EmojiStickerPicker, QUICK_REACTIONS, BBoxSticker } from './EmojiStickerPicker';
+import { EmojiStickerPicker, QUICK_REACTIONS, stickerText, messageArt } from './EmojiStickerPicker';
 import { Avatar } from './ui/Avatar';
 import { GroupAvatar } from './ui/GroupAvatar';
 import { bboxStore } from '@/lib/store';
@@ -39,6 +39,7 @@ import {
   validateUpload,
 } from '@/lib/storage/file-rules';
 import { STATUS_META } from './MiddleInbox';
+import { useChatBackground } from './ChatBackground';
 
 interface RightDiscussionProps {
   topic: Topic | null;
@@ -111,6 +112,7 @@ export function RightDiscussion({
   onBack,
   onSendFiles,
 }: RightDiscussionProps) {
+  const pickerAnchor = useRef<HTMLButtonElement | null>(null);
   const [inputText, setInputText] = useState('');
   const [sendError, setSendError] = useState<string | null>(null);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
@@ -124,9 +126,6 @@ export function RightDiscussion({
   const [isSending, setIsSending] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showJump, setShowJump] = useState(false);
-  // The header repeats the title only once the big title at the top of the conversation has scrolled away.
-  const [titleInView, setTitleInView] = useState(false);
-  const introRef = useRef<HTMLElement | null>(null);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const dragDepth = useRef(0);
@@ -134,7 +133,7 @@ export function RightDiscussion({
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [messageReactions, setMessageReactions] = useState<Record<string, Record<string, string[]>>>({});
 
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const followingLatest = useRef(true);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -203,30 +202,34 @@ export function RightDiscussion({
   };
 
   const scrollToBottom = (smooth = true) => {
-    messagesEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
+    const stream = scrollRef.current;
+    if (stream) stream.scrollTo({ top: stream.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
   };
 
   useEffect(() => {
     scrollToBottom();
   }, [messages.length]);
 
-  // Work out whether the big title is on screen once the stream has settled after a topic change or new message.
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      const el = scrollRef.current;
-      const intro = introRef.current;
-      if (el && intro) setTitleInView(intro.offsetTop + intro.offsetHeight > el.scrollTop + 8);
-    }, 450);
-    return () => window.clearTimeout(t);
-  }, [topic?.id, messages.length]);
-
   // Reset composer state when switching topics
   useEffect(() => {
+    setComposerPickerOpen(false);
+    setReactingMessageId(null);
     setReplyingTo(null);
     setSendError(null);
     setActionMenuOpenId(null);
     clearPending();
     scrollToBottom(false);
+  }, [topic?.id]);
+
+  // Keep the latest message visible as the composer or workspace changes size.
+  useEffect(() => {
+    const stream = scrollRef.current;
+    if (!stream) return;
+    const observer = new ResizeObserver(() => {
+      if (followingLatest.current && stream.clientHeight) stream.scrollTop = stream.scrollHeight;
+    });
+    observer.observe(stream);
+    return () => observer.disconnect();
   }, [topic?.id]);
 
   // Auto-grow composer
@@ -242,6 +245,7 @@ export function RightDiscussion({
     if (replyingTo) textareaRef.current?.focus();
   }, [replyingTo]);
 
+  const chatBackground = useChatBackground(currentUser.id, topic?.group_id, topic?.id);
   if (!topic) {
     return (
       <main className="flex-1 bg-canvas bg-dots flex items-center justify-center p-8 text-center select-none">
@@ -344,11 +348,12 @@ export function RightDiscussion({
   const hasDraft = !!inputText.trim() || pendingFiles.length > 0;
 
   const toolBtn =
-    'w-8 h-8 rounded-lg flex items-center justify-center text-ink-3 hover:bg-canvas hover:text-ink transition';
+    'w-9 md:w-8 h-9 md:h-8 rounded-lg flex items-center justify-center text-ink-2 hover:bg-gold-50 hover:text-navy transition';
 
   return (
     <main
       className="flex-1 bg-canvas flex flex-col h-full overflow-hidden min-w-0 relative"
+      style={chatBackground.style}
       onDragEnter={(e) => {
         if (!onSendFiles || !Array.from(e.dataTransfer.types).includes('Files')) return;
         e.preventDefault();
@@ -380,7 +385,7 @@ export function RightDiscussion({
         </div>
       )}
       {/* Top bar */}
-      <div className="min-h-[64px] border-b border-line/80 bg-white/85 backdrop-blur-md px-2 md:px-6 py-2 flex items-center gap-2 shrink-0 z-10">
+      <div className="min-h-[64px] border-b border-line bg-white px-2 md:px-4 py-2 flex items-center gap-2 shrink-0 z-10">
         {onBack && (
           <button
             onClick={onBack}
@@ -390,45 +395,39 @@ export function RightDiscussion({
             <ArrowLeft className="w-5 h-5" />
           </button>
         )}
-        <div className="flex-1 min-w-0 pl-1">
-          <h1
-            className={`font-bold tracking-tight text-ink text-[15.5px] leading-snug truncate transition-all duration-200 ${
-              titleInView ? 'md:opacity-0 md:-translate-y-1 md:h-0 md:pointer-events-none' : 'opacity-100'
-            }`}
-          >
+        <div className="flex-1 min-w-0 pl-1 md:pl-0">
+          <h1 title={topic.title} className="font-bold tracking-tight text-ink text-base leading-tight break-words line-clamp-2">
             {topic.title}
           </h1>
-          <div className="flex items-center gap-2 text-xs text-ink-3 mt-1 min-w-0">
+          <div className="flex items-center gap-1.5 text-xs text-ink-3 mt-1 min-w-0 flex-wrap">
             {/* Status: one quiet control for every screen size */}
             {/* The visible label sizes the control; the real select sits invisibly on top of it. */}
             <label className={`relative inline-flex items-center gap-1.5 shrink-0 h-[22px] pl-2 pr-1.5 rounded-full text-[11.5px] font-semibold hover:brightness-95 focus-within:ring-2 focus-within:ring-gold/40 transition cursor-pointer ${status.chip}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${status.dot}`} />
-              {status.label}
-              <ChevronDown className="w-3 h-3 opacity-60" />
               <select
                 aria-label="Topic status"
                 value={topic.status}
                 onChange={(e) => onUpdateTopicStatus(e.target.value as Topic['status'])}
-                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                className="topic-status appearance-none bg-transparent border-0 text-inherit font-semibold cursor-pointer focus:outline-none"
               >
                 <option value="open">Open</option>
                 <option value="pending_approval">Awaiting approval</option>
                 <option value="resolved">Resolved</option>
                 <option value="closed">Closed</option>
               </select>
+              <ChevronDown className="w-3 h-3 opacity-60 pointer-events-none" />
             </label>
             {topic.priority === 'urgent' && <span className="font-semibold text-danger shrink-0">Urgent</span>}
             {topic.priority === 'high' && <span className="font-semibold text-gold-text shrink-0">High priority</span>}
             <span className="text-line-strong">·</span>
             <span className="truncate tabular">
               {messageCount} {messageCount === 1 ? 'message' : 'messages'}
-              {topic.creator?.full_name ? <span className="hidden lg:inline"> · Started by {topic.creator.full_name}</span> : null}
             </span>
           </div>
         </div>
 
         {people.length > 0 && (
-          <div className="hidden md:flex items-center -space-x-2 mr-1.5" aria-label={`${people.length} people in this topic`} title={people.map((p) => p.full_name).join(', ')}>
+          <div className="hidden xl:flex items-center -space-x-2 mr-1.5" aria-label={`${people.length} people in this topic`} title={people.map((p) => p.full_name).join(', ')}>
             {people.slice(0, 4).map((p) => (
               <Avatar key={p.id} name={p.full_name} src={p.avatar_url} size="sm" className="ring-2 ring-white" />
             ))}
@@ -437,10 +436,12 @@ export function RightDiscussion({
             )}
           </div>
         )}
+        {chatBackground.picker}
         <button
           onClick={() => setIsAiBriefingOpen(true)}
+          aria-label="Summarize topic"
           title="Summary: what's decided, what needs action, files and people"
-          className="shrink-0 h-9 px-2.5 sm:px-3.5 rounded-full border border-line bg-white text-[13px] font-semibold text-ink inline-flex items-center gap-1.5 shadow-[0_1px_2px_rgba(11,28,48,0.05)] hover:border-gold/60 hover:shadow-soft transition"
+          className="shrink-0 h-9 px-2.5 sm:px-3 rounded-xl bg-gold-50 border border-gold-100 text-[13px] font-semibold text-navy inline-flex items-center gap-1.5 hover:bg-gold-100 transition"
         >
           <Sparkles className="w-4 h-4 text-gold" />
           <span className="hidden sm:inline">Summarize</span>
@@ -452,22 +453,20 @@ export function RightDiscussion({
         ref={scrollRef}
         onScroll={(e) => {
           const el = e.currentTarget;
-          setShowJump(el.scrollHeight - el.scrollTop - el.clientHeight > 400);
-          const intro = introRef.current;
-          setTitleInView(!!intro && intro.offsetTop + intro.offsetHeight > el.scrollTop + 8);
+          const remaining = el.scrollHeight - el.scrollTop - el.clientHeight;
+          followingLatest.current = remaining < 24;
+          setShowJump(remaining > 400);
         }}
-        className="flex-1 overflow-y-auto px-3 md:px-8 py-4 relative"
-        style={{ background: 'radial-gradient(900px 260px at 50% -40px, rgba(212,160,74,0.07), transparent 70%)' }}
+        className="flex-1 overflow-y-auto px-3 md:px-5 pt-3 relative"
       >
-        <div className="max-w-3xl mx-auto">
+        <div className="max-w-[720px] mx-auto">
           {/* Topic intro */}
-          <header ref={introRef} className="pt-6 pb-4 border-b border-line/70 mb-2">
+          <header className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-gold-text">
               {group && <GroupAvatar group={group} toneIndex={bboxStore.getGroupIndex(group.id)} size="sm" />}
               <span className="truncate">{group ? group.name.replace(/^#/, '') : 'Topic'}</span>
             </div>
-            <h2 className="mt-3 text-[22px] sm:text-[26px] font-extrabold tracking-tight text-ink leading-tight">{topic.title}</h2>
-            <div className="mt-3 flex items-center gap-3 flex-wrap text-[12.5px] text-ink-3">
+            <div className="flex items-center gap-3 flex-wrap text-xs text-ink-3">
               {topic.creator && (
                 <span className="inline-flex items-center gap-2">
                   <Avatar name={topic.creator.full_name} src={topic.creator.avatar_url} size="xs" />
@@ -506,9 +505,9 @@ export function RightDiscussion({
             const actionsOpen = actionMenuOpenId === message.id || reactingMessageId === message.id;
 
             const divider = newDay ? (
-              <div className="flex items-center gap-3 my-6" role="separator">
+              <div className="flex items-center gap-3 my-3" role="separator">
                 <div className="flex-1 h-px bg-line/70" />
-                <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-ink-3">{dayLabel(message.created_at)}</span>
+                <span className="rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-ink-2 ring-1 ring-line/80">{dayLabel(message.created_at)}</span>
                 <div className="flex-1 h-px bg-line/70" />
               </div>
             ) : null;
@@ -533,6 +532,8 @@ export function RightDiscussion({
               );
             }
 
+            const art = message.message_type === 'text' && !message.attachments?.length
+              ? messageArt(message.content || '') : null;
             const replyTargetId = message.reply_to_id ?? message.reply_to_message_id;
             const quoted = replyTargetId ? messages.find((m) => m.id === replyTargetId) : undefined;
 
@@ -542,7 +543,7 @@ export function RightDiscussion({
                 <div
                   id={`msg-${message.id}`}
                   className={`group relative flex gap-2.5 rounded-xl transition-shadow ${isSender ? 'flex-row-reverse' : ''} ${
-                    grouped ? 'mt-0.5' : 'mt-5'
+                    grouped ? 'mt-0.5' : 'mt-3.5'
                   } ${hasReactions ? 'mb-4' : ''}`}
                 >
                   {/* Avatar column */}
@@ -575,12 +576,12 @@ export function RightDiscussion({
                           setActionMenuOpenId((p) => (p === message.id ? null : message.id));
                         }
                       }}
-                      className={`relative rounded-2xl ${
-                        message.message_type === 'voice'
+                      className={`relative rounded-xl ${
+                        message.message_type === 'voice' || (art && !quoted)
                           ? ''
                           : isSender
-                          ? `px-3.5 py-2 text-white bg-gradient-to-b from-[#123459] to-[#0A2140] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(7,26,51,0.18)] ${grouped ? '' : 'rounded-tr-md'}`
-                          : `px-3.5 py-2 bg-white border border-line/70 shadow-[0_1px_2px_rgba(11,28,48,0.04)] ${grouped ? '' : 'rounded-tl-md'}`
+                          ? `px-3.5 py-2 md:px-3 md:py-1.5 text-white bg-navy shadow-sm ${grouped ? '' : 'rounded-tr-md'}`
+                          : `px-3.5 py-2 md:px-3 md:py-1.5 bg-white border border-line/70 shadow-[0_1px_2px_rgba(11,28,48,0.04)] ${grouped ? '' : 'rounded-tl-md'}`
                       } ${message.is_pinned ? 'border-l-[3px] border-l-gold' : ''}`}
                     >
 
@@ -602,11 +603,11 @@ export function RightDiscussion({
                         </button>
                       )}
 
-                      {message.content && message.message_type !== 'voice' && (
-                        <p className={`text-[14px] leading-relaxed whitespace-pre-wrap break-words select-text ${isSender ? 'text-white/95' : 'text-ink'}`}>
+                      {art || (message.content && message.message_type !== 'voice' && (
+                        <p className={`text-[14px] leading-relaxed md:text-[13px] md:leading-5 whitespace-pre-wrap break-words select-text ${isSender ? 'text-white/95' : 'text-ink'}`}>
                           {message.content}
                         </p>
-                      )}
+                      ))}
 
                       {message.message_type === 'voice' && (
                         <div className="min-w-[220px]">
@@ -648,8 +649,8 @@ export function RightDiscussion({
                                   handleToggleReaction(message.id, emoji);
                                 }}
                                 title={reacted ? 'Remove your reaction' : 'React'}
-                                className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-full text-xs border shadow-card transition ${
-                                  reacted ? 'bg-navy-50 border-navy-100 text-navy font-semibold' : 'bg-white border-line text-ink-2'
+                                className={`inline-flex items-center gap-1 h-7 px-2 rounded-full text-[15px] border shadow-sm transition ${
+                                  reacted ? 'bg-gold-50 border-gold/50 text-navy font-semibold' : 'bg-white border-line text-ink-2'
                                 }`}
                               >
                                 <span>{emoji}</span>
@@ -675,7 +676,7 @@ export function RightDiscussion({
                         key={emoji}
                         type="button"
                         onClick={() => handleToggleReaction(message.id, emoji)}
-                        className="w-8 h-8 rounded-full hover:bg-canvas hover:scale-110 text-base transition"
+                        className="w-8 h-8 rounded-full hover:bg-gold-50 motion-safe:hover:scale-125 text-[19px] transition"
                         aria-label={`React with ${emoji}`}
                       >
                         {emoji}
@@ -684,7 +685,11 @@ export function RightDiscussion({
                     <span className="w-px h-5 bg-line mx-0.5" />
                     <button
                       type="button"
-                      onClick={() => setReactingMessageId((p) => (p === message.id ? null : message.id))}
+                      onClick={event => {
+                        pickerAnchor.current = event.currentTarget;
+                        setComposerPickerOpen(false);
+                        setReactingMessageId(p => p === message.id ? null : message.id);
+                      }}
                       className="w-8 h-8 rounded-full flex items-center justify-center text-ink-3 hover:bg-canvas hover:text-ink transition"
                       title="More reactions"
                       aria-label="More reactions"
@@ -724,21 +729,21 @@ export function RightDiscussion({
                       </button>
                     )}
 
-                    {reactingMessageId === message.id && (
-                      <div className="absolute top-full right-0 mt-1 z-50">
-                        <EmojiStickerPicker
-                          mode="emoji"
-                          onSelectEmoji={(emoji) => handleToggleReaction(message.id, emoji)}
-                          onClose={() => setReactingMessageId(null)}
-                        />
-                      </div>
+                    {reactingMessageId === message.id && pickerAnchor.current && (
+                      <EmojiStickerPicker
+                        userId={currentUser.id}
+                        anchor={pickerAnchor.current}
+                        mode="emoji"
+                        onSelectEmoji={(emoji) => handleToggleReaction(message.id, emoji)}
+                        onClose={() => setReactingMessageId(null)}
+                      />
                     )}
                   </div>
                 </div>
               </React.Fragment>
             );
           })}
-          <div ref={messagesEndRef} className="h-2" />
+          <div className="h-3" />
         </div>
       </div>
 
@@ -754,8 +759,8 @@ export function RightDiscussion({
       )}
 
       {/* Composer */}
-      <div className="px-3 md:px-8 pt-2 pb-3 pb-safe bg-canvas shrink-0 relative">
-        <div className="max-w-3xl mx-auto">
+      <div className="px-3 md:px-5 pt-2 pb-safe shrink-0 relative">
+        <div className="max-w-[720px] mx-auto relative [container-type:inline-size]">
           {sendError && (
             <div
               role="alert"
@@ -768,20 +773,23 @@ export function RightDiscussion({
             </div>
           )}
 
-          {composerPickerOpen && (
-            <div className="absolute bottom-full left-3 md:left-6 mb-2 z-50">
-              <EmojiStickerPicker
-                mode="both"
-                onSelectEmoji={(emoji) => {
-                  setInputText((prev) => `${prev}${emoji}`);
-                  textareaRef.current?.focus();
-                }}
-                onSelectSticker={(sticker: BBoxSticker) =>
-                  onSendMessage(`${sticker.emoji} [Sticker: ${sticker.label}]`, 'text')
-                }
-                onClose={() => setComposerPickerOpen(false)}
-              />
-            </div>
+          {composerPickerOpen && pickerAnchor.current && (
+            <EmojiStickerPicker
+              userId={currentUser.id}
+              anchor={pickerAnchor.current}
+              mode="both"
+              onSelectEmoji={(emoji) => {
+                const field = textareaRef.current;
+                if (!field) return;
+                const { selectionStart, selectionEnd } = field;
+                setInputText(prev => prev.slice(0, selectionStart) + emoji + prev.slice(selectionEnd));
+                field.focus();
+                const caret = selectionStart + emoji.length;
+                requestAnimationFrame(() => field.setSelectionRange(caret, caret));
+              }}
+              onSelectSticker={sticker => onSendMessage(stickerText(sticker), 'text')}
+              onClose={() => setComposerPickerOpen(false)}
+            />
           )}
 
           {isRecordingVoice ? (
@@ -791,7 +799,7 @@ export function RightDiscussion({
           ) : (
             <form
               onSubmit={handleSendText}
-              className="bg-white border border-line focus-within:border-gold/50 focus-within:ring-4 focus-within:ring-gold/10 rounded-[20px] shadow-[0_8px_30px_-12px_rgba(11,28,48,0.18),0_1px_2px_rgba(11,28,48,0.04)] transition-all"
+              className="bg-white border border-line-strong/70 focus-within:border-gold focus-within:ring-2 focus-within:ring-gold/15 rounded-2xl shadow-[0_2px_8px_rgba(7,26,51,0.05)] transition-colors"
             >
               {replyingTo && (
                 <div className="mx-2 mt-2 px-3 py-2 rounded-xl bg-navy-50 border-l-[3px] border-navy flex items-center justify-between gap-2">
@@ -885,62 +893,68 @@ export function RightDiscussion({
                 }}
               />
 
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                aria-label="Message"
-                placeholder={pendingFiles.length > 0 ? 'Add a caption (optional)…' : 'Write a message…'}
-                value={inputText}
-                onChange={(e) => setInputText(e.target.value)}
-                onKeyDown={handleKeyDown}
-                onPaste={(e) => {
-                  if (onSendFiles && e.clipboardData.files.length > 0) {
-                    e.preventDefault();
-                    addFiles(e.clipboardData.files);
-                  }
-                }}
-                className="block w-full bg-transparent px-4 pt-3 pb-1 text-base md:text-sm text-ink placeholder:text-ink-3 focus:outline-none resize-none leading-relaxed max-h-40"
-              />
+              <div className="grid items-end gap-1 p-2 [@container(min-width:364px)]:grid-cols-[minmax(0,1fr)_auto]">
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  aria-label="Message"
+                  placeholder={pendingFiles.length > 0 ? 'Add a caption (optional)…' : 'Write a message…'}
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onPaste={(e) => {
+                    if (onSendFiles && e.clipboardData.files.length > 0) {
+                      e.preventDefault();
+                      addFiles(e.clipboardData.files);
+                    }
+                  }}
+                  className="block min-w-0 w-full bg-transparent px-2 py-2 text-base md:text-[13px] md:leading-5 text-ink placeholder:text-ink-3 focus:outline-none resize-none leading-relaxed max-h-40"
+                />
 
-              <div className="flex items-center justify-between px-2 pb-2 pt-0.5">
-                <div className="flex items-center">
-                  <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!onSendFiles || isSending} className={`${toolBtn} disabled:opacity-40`} title="Attach files (documents or images)" aria-label="Attach files">
-                    <Paperclip className="w-[18px] h-[18px]" />
-                  </button>
-                  <button type="button" onClick={() => imageInputRef.current?.click()} disabled={!onSendFiles || isSending} className={`${toolBtn} disabled:opacity-40`} title="Attach images" aria-label="Attach images">
-                    <ImageIcon className="w-[18px] h-[18px]" />
-                  </button>
-                  <button type="button" onClick={() => setIsRecordingVoice(true)} className={toolBtn} title="Record a voice note" aria-label="Record a voice note">
-                    <Mic className="w-[18px] h-[18px]" />
-                  </button>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center [@container(min-width:364px)]:border-l [@container(min-width:364px)]:pl-1 border-line">
+                    <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!onSendFiles || isSending} className={`${toolBtn} disabled:opacity-40`} title="Attach files (documents or images)" aria-label="Attach files">
+                      <Paperclip className="w-[18px] h-[18px]" />
+                    </button>
+                    <button type="button" onClick={() => imageInputRef.current?.click()} disabled={!onSendFiles || isSending} className={`${toolBtn} disabled:opacity-40`} title="Attach images" aria-label="Attach images">
+                      <ImageIcon className="w-[18px] h-[18px]" />
+                    </button>
+                    <button type="button" onClick={() => setIsRecordingVoice(true)} className={toolBtn} title="Record a voice note" aria-label="Record a voice note">
+                      <Mic className="w-[18px] h-[18px]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={event => {
+                        pickerAnchor.current = event.currentTarget;
+                        setReactingMessageId(null);
+                        setComposerPickerOpen(p => !p);
+                      }}
+                      className={`${toolBtn} ${composerPickerOpen ? 'bg-navy-50 text-navy' : ''}`}
+                      title="Emoji & stickers"
+                      aria-label="Emoji and stickers"
+                    >
+                      <Smile className="w-[18px] h-[18px]" />
+                    </button>
+                  </div>
+
                   <button
-                    type="button"
-                    onClick={() => setComposerPickerOpen((p) => !p)}
-                    className={`${toolBtn} ${composerPickerOpen ? 'bg-navy-50 text-navy' : ''}`}
-                    title="Emoji & stickers"
-                    aria-label="Emoji and stickers"
+                    type="submit"
+                    disabled={(!inputText.trim() && pendingFiles.length === 0) || isSending}
+                    aria-label={isSending ? 'Sending' : 'Send message'}
+                    title="Send (Enter) · New line (Shift + Enter)"
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center transition ${
+                      hasDraft && !isSending
+                        ? 'bg-[#F7AD3F] text-midnight hover:brightness-105'
+                        : 'bg-navy/5 text-navy/50'
+                    }`}
                   >
-                    <Smile className="w-[18px] h-[18px]" />
+                    {isSending ? (
+                      <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                    ) : (
+                      <SendHorizontal className="w-4 h-4" />
+                    )}
                   </button>
                 </div>
-
-                <button
-                  type="submit"
-                  disabled={(!inputText.trim() && pendingFiles.length === 0) || isSending}
-                  aria-label={isSending ? 'Sending' : 'Send message'}
-                  title="Send (Enter) · New line (Shift + Enter)"
-                  className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
-                    hasDraft && !isSending
-                      ? 'bg-gradient-to-b from-[#E8B65E] to-gold text-midnight-950 shadow-[0_4px_12px_-4px_rgba(212,160,74,0.7)] hover:brightness-105'
-                      : 'bg-canvas text-ink-3'
-                  }`}
-                >
-                  {isSending ? (
-                    <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-                  ) : (
-                    <SendHorizontal className="w-4 h-4" />
-                  )}
-                </button>
               </div>
             </form>
           )}

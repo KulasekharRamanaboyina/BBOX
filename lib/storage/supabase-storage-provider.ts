@@ -35,7 +35,7 @@ export function resolveBucketForMime(mimeType: string): 'documents' | 'chat-atta
 
 export function validateFileForMvp(mimeType: string, byteLength: number): void {
   if (mimeType.startsWith('video/')) {
-    throw new Error('Video files and production masters are excluded from BBOX storage.');
+    throw new Error('Video files and production masters are excluded from 5M BBOX storage.');
   }
 
   const isAllowed = ALLOWED_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix));

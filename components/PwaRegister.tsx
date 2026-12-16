@@ -19,10 +19,10 @@ export function PwaRegister() {
         navigator.serviceWorker
           .register('/sw.js')
           .then((reg) => {
-            console.log('[5MC BBOX PWA] Service Worker registered:', reg.scope);
+            console.log('[5M BBOX PWA] Service Worker registered:', reg.scope);
           })
           .catch((err) => {
-            console.error('[5MC BBOX PWA] Service Worker registration failed:', err);
+            console.error('[5M BBOX PWA] Service Worker registration failed:', err);
           });
       }
     }
@@ -76,13 +76,13 @@ export function PwaRegister() {
     <div className="fixed bottom-4 right-4 z-50 max-w-sm bg-[#FFFFFF] border border-amber-500/40 rounded-xl p-3.5 shadow-2xl flex items-center gap-3 animate-in slide-in-from-bottom-4 duration-200">
       <div className="w-9 h-9 rounded-full bg-white p-0.5 ring-2 ring-amber-500/40 flex items-center justify-center shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/5m-collective-logo.png" alt="5MC BBOX" className="w-full h-full object-contain rounded-full" />
+        <img src="/5m-collective-logo.png" alt="5M BBOX" className="w-full h-full object-contain rounded-full" />
       </div>
 
       <div className="flex-1 min-w-0">
         <h4 className="text-xs font-bold text-[#0B1C30] flex items-center gap-1.5">
           <Smartphone className="w-3.5 h-3.5 text-[#9A651B]" />
-          <span>Install 5MC BBOX</span>
+          <span>Install 5M BBOX</span>
         </h4>
         <p className="text-[10px] text-[#43474E] truncate">
           Add to Home Screen for fast, full-screen mobile access.

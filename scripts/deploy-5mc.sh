@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ====================================================================
-# 5MC BBOX — Cloud Deployment Script
+# 5M BBOX — Cloud Deployment Script
 # Account: 5mcollectivehyd@gmail.com
 # Organisation: 5M Collective
 # ====================================================================
@@ -8,16 +8,16 @@
 set -e
 
 echo "=========================================================="
-echo " 5MC BBOX (5M Collective) — Cloud Deployment Pipeline"
+echo " 5M BBOX (5M Collective) — Cloud Deployment Pipeline"
 echo "=========================================================="
 echo "Email: 5mcollectivehyd@gmail.com"
-echo "App:   5MC BBOX (Next.js 14 App Router, Supabase RLS, Google Drive Vault)"
+echo "App:   5M BBOX (Next.js 14 App Router, Supabase RLS, Google Drive Vault)"
 echo "----------------------------------------------------------"
 
 # 1. Git Status & Commit
 echo "Step 1: Staging and committing all project files..."
 git add -A
-git commit -m "feat(5mc): Rebrand to 5MC BBOX, add profile picture upload, executive UI & Google Drive integration" || echo "Working tree clean, nothing to commit."
+git commit -m "feat(5mc): Rebrand to 5M BBOX, add profile picture upload, executive UI & Google Drive integration" || echo "Working tree clean, nothing to commit."
 
 # 2. Git Remote Push
 echo ""
@@ -60,5 +60,5 @@ echo "  Storage Vault:  https://drive.google.com/drive/folders/5MC-BBOX-STORAGE-
 echo "  Provider:       GoogleDriveStorageProvider (lib/storage/google-drive-provider.ts)"
 echo ""
 echo "=========================================================="
-echo " 5MC BBOX Cloud Deployment Ready!"
+echo " 5M BBOX Cloud Deployment Ready!"
 echo "=========================================================="

@@ -1,5 +1,5 @@
 -- ====================================================================
--- BBOX — Additive WhatsApp-Style Messaging Migration
+-- 5M BBOX — Additive WhatsApp-Style Messaging Migration
 -- Safe, non-destructive additions for replies, reactions, stickers,
 -- message revisions, importance, and read receipts with strict RLS.
 -- ====================================================================

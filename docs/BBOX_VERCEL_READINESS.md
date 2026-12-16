@@ -1,4 +1,4 @@
-# BBOX Vercel Pilot Readiness
+# 5M BBOX Vercel Pilot Readiness
 
 ## Completed
 - `NEXT_PUBLIC_BYPASS_AUTH=false` in `.env.local`.
