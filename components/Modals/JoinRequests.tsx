@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, Inbox, Loader2, Mail, X } from 'lucide-react';
 import { OrgRole } from '@/types';
 import { Avatar } from '@/components/ui/Avatar';
-import { DEPARTMENTS } from '@/components/JoinGate';
+import { departmentName, useDepartments } from '@/lib/data/departments';
 
 type Row = {
   id: string;
@@ -19,7 +19,6 @@ type Row = {
   joined: boolean;
 };
 
-const deptName = (slug: string) => DEPARTMENTS.find((d) => d.slug === slug)?.name || slug;
 
 function ago(iso: string) {
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
@@ -44,6 +43,8 @@ export function JoinRequests({
   onChanged: () => void;
   onMessage: (tone: 'ok' | 'danger', text: string) => void;
 }) {
+  const { departments } = useDepartments();
+  const deptName = (slug: string) => departmentName(departments, slug);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [roles, setRoles] = useState<Record<string, OrgRole>>({});
   const [busy, setBusy] = useState<string | null>(null);

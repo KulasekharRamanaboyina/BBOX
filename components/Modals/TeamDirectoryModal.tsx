@@ -27,6 +27,9 @@ import {
   ArrowUpRight,
   LayoutGrid,
   List as ListIcon,
+  Building2,
+  Plus,
+  Loader2,
 } from 'lucide-react';
 import { Profile, OrgRole } from '@/types';
 import { bboxStore } from '@/lib/store';
@@ -36,7 +39,8 @@ import { AVAILABILITY } from '@/lib/ui/availability';
 import { fileToSquareDataUrl } from '@/lib/storage/client-image';
 import { ACCEPT_IMAGES } from '@/lib/storage/file-rules';
 import { JoinRequests } from './JoinRequests';
-import { DEPARTMENTS } from '@/components/JoinGate';
+import { DepartmentSelect } from '@/components/DepartmentSelect';
+import { createDepartment, DEFAULT_DEPARTMENTS, useDepartments } from '@/lib/data/departments';
 
 interface TeamDirectoryModalProps {
   isOpen: boolean;
@@ -53,7 +57,7 @@ interface TeamDirectoryModalProps {
 
 type Person = Profile & { invited?: boolean };
 type Filter = 'all' | 'available' | 'leadership' | 'team' | 'invited';
-type Pane = { kind: 'person'; id: string } | { kind: 'invite' } | null;
+type Pane = { kind: 'person'; id: string } | { kind: 'invite' } | { kind: 'departments' } | null;
 
 const DEMO = process.env.NEXT_PUBLIC_BYPASS_AUTH === 'true';
 
@@ -233,7 +237,7 @@ export function TeamDirectoryModal({
         // Move through the list from the search box or the list itself, not from form fields.
         const el = document.activeElement as HTMLElement | null;
         const inForm = el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el !== searchRef.current));
-        if (inForm || pane?.kind === 'invite') return;
+        if (inForm || (pane && pane.kind !== 'person')) return;
         const order = orderRef.current;
         if (!order.length) return;
         e.preventDefault();
@@ -350,6 +354,10 @@ export function TeamDirectoryModal({
     setBanner(null);
     setPane({ kind: 'invite' });
   };
+  const openDepartments = () => {
+    setBanner(null);
+    setPane({ kind: 'departments' });
+  };
   const freeNow = staff.filter((p) => statusOf(p) === 'available' && p.id !== currentUser.id);
 
   const toolbar = (wide: boolean) => (
@@ -444,7 +452,9 @@ export function TeamDirectoryModal({
     ) : null;
 
   const detail =
-    pane?.kind === 'invite' ? (
+    pane?.kind === 'departments' ? (
+      <DepartmentsPanel onBack={() => setPane(null)} onCreated={(name) => setBanner({ tone: 'ok', text: `${name} department created.` })} />
+    ) : pane?.kind === 'invite' ? (
       <InviteForm
         onBack={() => setPane(null)}
         existingEmails={everyone.map((p) => p.email?.toLowerCase()).filter(Boolean) as string[]}
@@ -590,6 +600,15 @@ export function TeamDirectoryModal({
               ))}
             </div>
 
+            <button
+              onClick={openDepartments}
+              title="Departments"
+              aria-label="Departments"
+              className="h-9 px-2.5 rounded-xl inline-flex items-center gap-1.5 text-sm font-semibold text-white/80 bg-white/[0.06] ring-1 ring-white/10 hover:bg-white/10 hover:text-white transition shrink-0"
+            >
+              <Building2 className="w-4 h-4" />
+              <span className="hidden md:inline">Departments</span>
+            </button>
             {canInvite && (
               <button onClick={openInvite} className="hidden sm:inline-flex btn-gold h-9 px-3.5 text-sm rounded-xl items-center gap-1.5">
                 <UserPlus className="w-4 h-4" />
@@ -709,7 +728,7 @@ export function TeamDirectoryModal({
                   onClick={() => setPane(null)}
                   aria-label="Close profile"
                   className={`hidden sm:flex absolute top-3 right-3 z-10 w-9 h-9 rounded-xl items-center justify-center transition ${
-                    pane.kind === 'invite' ? 'text-ink-3 hover:bg-canvas hover:text-ink' : 'text-white/75 hover:bg-white/10 hover:text-white'
+                    pane.kind !== 'person' ? 'text-ink-3 hover:bg-canvas hover:text-ink' : 'text-white/75 hover:bg-white/10 hover:text-white'
                   }`}
                 >
                   <X className="w-5 h-5" />
@@ -1492,7 +1511,7 @@ function InviteForm({
   const [title, setTitle] = useState('');
   const [role, setRole] = useState<OrgRole>('MEMBER');
   const [city, setCity] = useState('Hyderabad');
-  const [dept, setDept] = useState(DEPARTMENTS[0].slug);
+  const [dept, setDept] = useState(DEFAULT_DEPARTMENTS[0].slug);
   const [phone, setPhone] = useState('');
   const [avatar, setAvatar] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1609,13 +1628,7 @@ function InviteForm({
           </Field>
           {!DEMO && (
             <Field label="Department" htmlFor="inv-dept">
-              <select id="inv-dept" value={dept} onChange={(e) => setDept(e.target.value)} className={field}>
-                {DEPARTMENTS.map((d) => (
-                  <option key={d.slug} value={d.slug}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+              <DepartmentSelect id="inv-dept" value={dept} onChange={setDept} className={field} allowCreate />
             </Field>
           )}
           <Field label="Based in" htmlFor="inv-city">
@@ -1662,6 +1675,100 @@ function InviteForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/* ───────────────────────── Departments ───────────────────────── */
+
+function DepartmentsPanel({ onBack, onCreated }: { onBack: () => void; onCreated: (name: string) => void }) {
+  const { departments, loading } = useDepartments();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const field =
+    'w-full h-11 rounded-xl bg-white border border-line px-3 text-sm text-ink placeholder:text-ink-3 focus:outline-none focus:border-gold focus:ring-2 focus:ring-gold/20 transition';
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy || name.trim().length < 2) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const dept = await createDepartment(name, description);
+      setName('');
+      setDescription('');
+      onCreated(dept.name);
+    } catch (err: any) {
+      setError(err?.message || 'Could not create the department.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-7 pt-4 pb-6">
+      <button type="button" onClick={onBack} className="md:hidden -ml-1.5 mb-2 h-8 pr-2 flex items-center gap-0.5 text-sm font-semibold text-ink-2">
+        <ChevronLeft className="w-5 h-5" />
+        People
+      </button>
+      <div className="flex items-center gap-3 pr-10">
+        <div className="w-11 h-11 rounded-xl bg-white ring-1 ring-line shadow-card flex items-center justify-center text-gold-text shrink-0">
+          <Building2 className="w-5 h-5" />
+        </div>
+        <div className="min-w-0">
+          <h3 className="text-lg font-extrabold tracking-tight text-ink">Departments</h3>
+          <p className="text-[13px] text-ink-3">Anyone in the team can add a department. New ones appear wherever you pick a department.</p>
+        </div>
+      </div>
+
+      <form onSubmit={submit} className="mt-5 rounded-2xl bg-white ring-1 ring-line shadow-card p-4 space-y-3">
+        <p className="text-[12.5px] font-semibold text-ink-2">New department</p>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Sound & Post-production"
+          aria-label="Department name"
+          maxLength={150}
+          className={field}
+        />
+        <input
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="What it does (optional)"
+          aria-label="Department description"
+          className={field}
+        />
+        {error && (
+          <div className="px-3 py-2 rounded-xl text-[13px] bg-danger-50 text-danger flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+            {error}
+          </div>
+        )}
+        <button
+          type="submit"
+          disabled={busy || name.trim().length < 2}
+          className="btn-gold w-full h-11 rounded-xl text-sm inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+          Create department
+        </button>
+      </form>
+
+      <div className="mt-5 text-[11px] font-bold uppercase tracking-wider text-ink-3 flex items-center gap-2">
+        All departments <span className="tabular font-semibold">{departments.length}</span>
+        {loading && <Loader2 className="w-3 h-3 animate-spin" />}
+      </div>
+      <ul className="mt-2 rounded-2xl bg-white ring-1 ring-line shadow-card divide-y divide-line overflow-hidden">
+        {departments.map((d) => (
+          <li key={d.slug} className="px-4 py-3">
+            <p className="text-sm font-semibold text-ink">{d.name}</p>
+            {d.description && <p className="text-[12.5px] text-ink-3 mt-0.5">{d.description}</p>}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

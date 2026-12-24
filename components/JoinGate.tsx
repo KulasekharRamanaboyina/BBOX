@@ -4,14 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Clock, Loader2, Send } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { signOut } from './Header';
-
-export const DEPARTMENTS: { slug: string; name: string }[] = [
-  { slug: 'executive-ops', name: 'Executive & Operations' },
-  { slug: 'finance-accounts', name: 'Finance & Accounts' },
-  { slug: 'production-vfx', name: 'Production & VFX' },
-  { slug: 'tech-core', name: 'Technology & Engineering' },
-  { slug: 'hr-internal', name: 'Human Resources' },
-];
+import { DepartmentSelect } from './DepartmentSelect';
+import { DEFAULT_DEPARTMENTS } from '@/lib/data/departments';
 
 type Stage = 'checking' | 'pending' | 'form' | 'rejected' | 'error';
 
@@ -24,7 +18,7 @@ export default function JoinGate({ email, onJoined }: { email: string; onJoined:
   const [stage, setStage] = useState<Stage>('checking');
   const [error, setError] = useState('');
   const [name, setName] = useState('');
-  const [dept, setDept] = useState(DEPARTMENTS[0].slug);
+  const [dept, setDept] = useState(DEFAULT_DEPARTMENTS[0].slug);
   const [sending, setSending] = useState(false);
 
   const check = useCallback(async () => {
@@ -150,17 +144,11 @@ export default function JoinGate({ email, onJoined }: { email: string; onJoined:
         </label>
         <label className="block">
           <span className="text-[12px] font-semibold text-ink-2">Department</span>
-          <select
+          <DepartmentSelect
             value={dept}
-            onChange={(e) => setDept(e.target.value)}
+            onChange={setDept}
             className="mt-1 w-full h-10 px-3 rounded-xl border border-line bg-white text-[14px] focus:outline-none focus:ring-2 focus:ring-gold/40"
-          >
-            {DEPARTMENTS.map((d) => (
-              <option key={d.slug} value={d.slug}>
-                {d.name}
-              </option>
-            ))}
-          </select>
+          />
         </label>
         {error && <p className="text-[12.5px] text-red-600">{error}</p>}
         <button type="submit" disabled={sending} className="btn-primary w-full h-10 rounded-xl text-sm inline-flex items-center justify-center gap-2">

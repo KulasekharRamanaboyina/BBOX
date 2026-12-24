@@ -262,6 +262,8 @@ export function describe(e: AuditEvent): Described {
       };
     case 'GROUP_CREATED':
       return { category: 'groups', Icon: FolderPlus, tone: 'gold', text: `created the group ${str(m.name)}` };
+    case 'DEPARTMENT_CREATED':
+      return { category: 'people', Icon: FolderPlus, tone: 'slate', text: `created the department ${str(m.name)}` };
     case 'GROUP_UPDATED':
       return {
         category: 'groups',

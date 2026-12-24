@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { useDepartments } from '@/lib/data/departments';
 import { AccessGranted, IdleCube, loginMotion as m } from '@/components/login/AccessGranted';
 import { Constellation } from '@/components/login/Constellation';
 import { ActivityFeed } from '@/components/login/ActivityFeed';
@@ -19,13 +20,6 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 
-const DEPARTMENTS = [
-  { slug: 'executive-ops', label: 'Executive & Operations' },
-  { slug: 'finance-accounts', label: 'Finance & Accounts' },
-  { slug: 'production-vfx', label: 'Production & VFX' },
-  { slug: 'tech-core', label: 'Technology & Engineering' },
-  { slug: 'hr-internal', label: 'Human Resources' },
-];
 
 const HEADLINE = 'Every conversation, decision and file,'.split(' ');
 const HIGHLIGHT = 'in one place.'.split(' ');
@@ -73,6 +67,10 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [department, setDepartment] = useState('tech-core');
+  const { departments } = useDepartments();
+  useEffect(() => {
+    if (departments.length && !departments.some((d) => d.slug === department)) setDepartment(departments[0].slug);
+  }, [departments, department]);
   const [showPassword, setShowPassword] = useState(false);
   const [capsOn, setCapsOn] = useState(false);
   // Which action is in flight, so each button can show its own progress.
@@ -633,9 +631,9 @@ export default function LoginPage() {
                     onChange={(e) => setDepartment(e.target.value)}
                     className={inputCls}
                   >
-                    {DEPARTMENTS.map((dept) => (
+                    {departments.map((dept) => (
                       <option key={dept.slug} value={dept.slug}>
-                        {dept.label}
+                        {dept.name}
                       </option>
                     ))}
                   </select>
