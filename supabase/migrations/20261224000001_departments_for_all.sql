@@ -65,6 +65,6 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION list_departments(), create_department(TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION list_departments(), create_department(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION list_departments() TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION create_department(TEXT, TEXT) TO authenticated;
